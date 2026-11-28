@@ -1,5 +1,5 @@
 [project]
-name = "presto-v3"
+name = "snowgalileo"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
@@ -131,6 +131,7 @@ python_version = "3.11"
 exclude = ["venv", "notebooks", ".venv", "noxfile.py"]
 ignore_missing_imports = true
 sqlite_cache = true
+pretty = true
 
 [[tool.mypy.overrides]]
 module = ["yaml.*", "dateutil.*"]
