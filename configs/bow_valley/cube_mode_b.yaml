@@ -29,7 +29,7 @@ aoi_path: data/bow_valley_inference_aoi.geojson
 # run's cubes were built with, and the grid it produces is a bijection with what is on
 # disk: 25,078 full-AOI tiles − 3,093 dropped by the inset = 21,985 cells/day, matching
 # the 461,685 cubes (21,985 × 21 days) in full_run/cubes exactly, with zero missing and
-# zero extra. See docs/agents/planning/bow_valley/050-operations/
+# zero extra. See docs/agents/planning/_archive/bow_valley/050-operations/
 # 050-full-run-after-action-report.md. Any other inset makes every cube lookup miss.
 mode_b_inset_m: 5000
 

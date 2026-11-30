@@ -59,7 +59,7 @@ test has ground-truth fixtures to diff against.
   the finding in the audit (RESOLVED: `PR` is parser-supported, unused on disk).
 - [ ] 7. Sample **5–10 rows** of `cube_cells.csv` and run
   `scripts/export_for_inference.py` to write `tests/fixtures/gee_reference_patches/`.
-- [ ] 8. Write `docs/agents/planning/bow_valley/ARCHIVE_AUDIT.md` with the catalog,
+- [ ] 8. Write `docs/agents/planning/_archive/bow_valley/ARCHIVE_AUDIT.md` with the catalog,
   coverage matrix, S1-gap profile, and the `lat 52.31` assertion result.
 
 ## 4. Requirements & Constraints
@@ -143,7 +143,7 @@ fixtures directory non-empty; ruff/mypy exit 0.
    ```bash
    git add src/data/local_sources/grid.py tests/test_local_sources/test_grid.py \
            tests/test_local_sources/test_cube_csv.py configs/bow_valley/cube_cells.csv \
-           docs/agents/planning/bow_valley/ARCHIVE_AUDIT.md tests/fixtures/gee_reference_patches
+           docs/agents/planning/_archive/bow_valley/ARCHIVE_AUDIT.md tests/fixtures/gee_reference_patches
    git commit -m "feat(bow-valley): Phase 0 audit + generated cube CSV + GEE reference patches — closes TASK-001"
    ```
 4. Check off subtasks/ACs; note the filename-discrepancy finding inline.

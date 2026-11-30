@@ -97,7 +97,7 @@ Docs (text only):
 
 - `docs/local_data_processing.md:139`
 - `docs/agents/KNOWLEDGE.md:234,301`
-- `docs/agents/planning/bow_valley/020-data-ingestion/021-parity-spike-notes.md:11,73,106,370`
+- `docs/agents/planning/_archive/bow_valley/020-data-ingestion/021-parity-spike-notes.md:11,73,106,370`
 - `.../tasks/foundation/TASK-005-s1-s2-parity-spikes.md:65,66,68,69,81`
 - `.../tasks/adapters-scene/TASK-011-s3-olci-adapter.md:58`
 

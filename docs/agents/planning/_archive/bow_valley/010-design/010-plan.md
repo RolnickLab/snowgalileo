@@ -794,7 +794,7 @@ Each phase ends with an explicit approval gate per CLAUDE.md workflow rules.
      generated CSV guarantees each reference cell is in-AOI and in-archive by
      construction.
    - Verify the meaning of the `PR` filename prefix in `landsat_eval.py:172`.
-   - Output: `docs/agents/planning/bow_valley/ARCHIVE_AUDIT.md` +
+   - Output: `docs/agents/planning/_archive/bow_valley/ARCHIVE_AUDIT.md` +
      `configs/bow_valley/cube_cells.csv` (generated) +
      `tests/fixtures/gee_reference_patches/`.
 2. **Phase 0.5 — AOI Clip (prerequisite stage, per `CLIPPING_PLAN.md`).**

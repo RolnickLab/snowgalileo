@@ -560,7 +560,7 @@ Not yet committed. Uncommitted at handoff:
 ?? configs/aoi_cubes/                                              # generated cube CSVs
 ?? tests/test_local_sources/test_loader_bridge_normalizer.py       # normalizer regression (§6)
  M src/snow_galileo/inference/_loader_bridge.py                    # THE NORMALIZER FIX (§6)
- M docs/agents/planning/fortress_mountain_basin_aoi/PLAN.md
+ M docs/agents/planning/_archive/fortress_mountain_basin_aoi/PLAN.md
 ```
 
 **`src/` is no longer untouched.** The original "keep this work script-local" stance
