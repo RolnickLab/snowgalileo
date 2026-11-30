@@ -1,7 +1,7 @@
 r"""Audit S2 acquisition-date coverage of the full clipped archive (TASK-013b).
 
 For each reference patch, checks that the **full** clipped S2 archive under
-``data/clipped_bow_valley_selection_raw/sentinel2`` carries every acquisition date
+``LocalPaths().clipped_root / "sentinel2"`` carries every acquisition date
 the patch's timesteps need, and reports the missing-date download backlog.
 
 This is the full-archive audit that used to live in ``test_s2_adapter.py``; it was
@@ -18,13 +18,14 @@ from __future__ import annotations
 import datetime
 import re
 import sys
-from pathlib import Path
 
 import structlog
 
+from snow_galileo.data.local_sources.paths import LocalPaths
+
 logger = structlog.get_logger(__name__)
 
-_S2_ROOT = Path("data/clipped_bow_valley_selection_raw/sentinel2")
+_S2_ROOT = LocalPaths().clipped_root / "sentinel2"
 
 #: Each reference patch → the S2 acquisition dates its timesteps need. Mirrors
 #: ``_NEEDED_DATES`` in ``tests/test_local_sources/test_s2_adapter.py``.

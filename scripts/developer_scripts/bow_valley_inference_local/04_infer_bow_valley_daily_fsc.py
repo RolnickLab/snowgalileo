@@ -59,6 +59,7 @@ from snow_galileo.data.local_sources.cube_cache_cli import (
 )
 from snow_galileo.data.local_sources.exporter import LocalSourceExporter
 from snow_galileo.data.local_sources.grid import build_grid
+from snow_galileo.data.local_sources.paths import resolve_existing_path
 from snow_galileo.data.local_sources.settings import CubeSettings, InferenceSettings
 from snow_galileo.inference.driver import InferenceGridDriver
 from snow_galileo.inference.model import build_model
@@ -103,8 +104,10 @@ def _resolve_days(
     if dates is not None:
         tokens = [token.strip() for token in dates.split(",")]
     elif dates_file is not None:
-        if not dates_file.exists():
-            raise typer.BadParameter(f"--dates-file {dates_file} does not exist.")
+        try:
+            dates_file = resolve_existing_path(dates_file)
+        except FileNotFoundError as exc:
+            raise typer.BadParameter(f"--dates-file {dates_file} does not exist.") from exc
         tokens = [
             stripped
             for line in dates_file.read_text().splitlines()
@@ -264,8 +267,10 @@ def main(
     ] = 4,
 ) -> None:
     """Run the daily FSC inference sweep and write one COG per day."""
-    cube = CubeSettings.from_yaml(cube_config)
-    infer = InferenceSettings.from_yaml(config)
+    cube = CubeSettings.from_yaml(resolve_existing_path(cube_config))
+    infer = InferenceSettings.from_yaml(resolve_existing_path(config))
+    if cube_dir is not None:
+        cube_dir = resolve_existing_path(cube_dir)
     days = _resolve_days(dates=dates, dates_file=dates_file, cube=cube)
 
     grid = build_grid(

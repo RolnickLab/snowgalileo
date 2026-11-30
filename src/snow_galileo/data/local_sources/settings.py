@@ -23,7 +23,7 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -31,7 +31,7 @@ from pydantic_settings import (
     YamlConfigSettingsSource,
 )
 
-from snow_galileo.data.local_sources.paths import LocalPaths
+from snow_galileo.data.local_sources.paths import REPO_ROOT, LocalPaths, anchor_to_repo_root
 
 _PATHS = LocalPaths()
 
@@ -80,6 +80,14 @@ class CubeSettings(BaseSettings):
     window_end: date = DEFAULT_WINDOW_END
     cell_crs: str = "EPSG:32611"
     cache_max_entries: Annotated[int, Field(gt=0)] = 200_000
+
+    @field_validator("archive_root", "processing_root", "cube_cells_csv", "aoi_path", mode="after")
+    @classmethod
+    def _anchor_to_repo_root(cls, value: Path | None) -> Path | None:
+        # Relative paths in cube.yaml / CUBE_* env are repo-relative, not CWD-relative.
+        if value is None:
+            return None
+        return anchor_to_repo_root(value)
 
     # --- derived Stage-2 subdirs (each process writes only its own) --------- #
 
@@ -153,8 +161,8 @@ class CubeSettings(BaseSettings):
 #: Default finetuned ``EncoderWithHead`` checkpoint (Q6 — real weights on disk; see
 #: ``docs/agents/KNOWLEDGE.md`` / memory ``snowgalileo-checkpoints-available``). Overridable
 #: via ``inference.yaml`` / ``INFER_CHECKPOINT``; existence is validated at run time, not import.
-DEFAULT_CHECKPOINT = Path(
-    "logging_checkpoints/snowgalileo_finetune/clear_pretrained_20_216tcxve.pth"
+DEFAULT_CHECKPOINT = (
+    REPO_ROOT / "logging_checkpoints/snowgalileo_finetune/clear_pretrained_20_216tcxve.pth"
 )
 
 #: Default eval config (``configs/eval/``) — drives encoder size token, ``sigmoid_slope``,
@@ -200,6 +208,14 @@ class InferenceSettings(BaseSettings):
     device: str = "cpu"
     out_dir: Path | None = None
     export_workers: Annotated[int, Field(gt=0)] = 8
+
+    @field_validator("checkpoint", "out_dir", mode="after")
+    @classmethod
+    def _anchor_to_repo_root(cls, value: Path | None) -> Path | None:
+        # Relative paths in inference.yaml / INFER_* env are repo-relative, not CWD-relative.
+        if value is None:
+            return None
+        return anchor_to_repo_root(value)
 
     @classmethod
     def settings_customise_sources(

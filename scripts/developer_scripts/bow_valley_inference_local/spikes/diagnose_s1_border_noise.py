@@ -30,7 +30,7 @@ import rasterio
 import structlog
 
 from snow_galileo.data.local_sources.clip.settings import load_aoi_polygon
-from snow_galileo.data.local_sources.paths import LocalPaths
+from snow_galileo.data.local_sources.paths import LocalPaths, resolve_existing_path
 from snow_galileo.data.local_sources.s1_snap import (
     _DEFAULT_GPT,
     _DEFAULT_GRAPH,
@@ -87,12 +87,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--granule", default=_DEFAULT_GRANULE, help="Granule stem (no .zip).")
     parser.add_argument("--gpt", type=Path, default=_DEFAULT_GPT)
-    parser.add_argument("--prod-graph", type=Path, default=_DEFAULT_GRAPH)
-    parser.add_argument("--no-bn-graph", type=Path, default=_NO_BN_GRAPH)
+    parser.add_argument("--prod-graph", type=resolve_existing_path, default=_DEFAULT_GRAPH)
+    parser.add_argument("--no-bn-graph", type=resolve_existing_path, default=_NO_BN_GRAPH)
     parser.add_argument(
         "--out-dir",
         type=Path,
-        default=Path("data/bow_valley_processing/scratch/s1_border_noise_diag"),
+        default=LocalPaths().processing_root / "scratch/s1_border_noise_diag",
         help="Scratch output dir (NOT the real cache).",
     )
     args = parser.parse_args()

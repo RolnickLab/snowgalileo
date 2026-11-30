@@ -32,7 +32,7 @@ ______________________________________________________________________
 
 Single-Polygon GeoJSON, **EPSG:4326**. The one source of AOI truth — the clip
 gate, the grid generator, and the viewer all read it; nothing hardcodes bounds.
-Loaded by `src.data.local_sources.clip.settings.load_aoi_polygon`.
+Loaded by `snow_galileo.data.local_sources.clip.settings.load_aoi_polygon`.
 
 ### `bow_valley_selection_raw/` — raw input
 
@@ -96,8 +96,9 @@ ______________________________________________________________________
 
 ## 3. Where the roots physically live (portability)
 
-The four roots resolve from `src.data.local_sources.paths.LocalPaths` (env prefix
-`LOCAL_`, see §4). Defaults are **repo-relative** (`data/<name>`), so the layout
+The four roots resolve from `snow_galileo.data.local_sources.paths.LocalPaths` (env prefix
+`LOCAL_`, see §4). Defaults are **repo-relative** (`data/<name>`): relative defaults and relative
+`LOCAL_*` values resolve against the repo root, not the CWD, so the layout
 is portable: nothing machine-specific is baked into the repo or the code. Pick
 whichever of the three tiers fits the machine — they can be mixed per root.
 
@@ -158,8 +159,8 @@ ______________________________________________________________________
 | processing root | `data/bow_valley_processing`            | `LOCAL_PROCESSING_ROOT` env                                                |
 | AOI path        | `data/bow_valley_inference_aoi.geojson` | `LOCAL_AOI_PATH` env, or `--aoi` (clip CLI); viewer: `VIEWER_AOI_PATH`     |
 
-Defaults are centralized in `src.data.local_sources.paths.LocalPaths`
-(pydantic-settings, env prefix `LOCAL_`) and are **repo-relative** — see §3 for
+Defaults are centralized in `snow_galileo.data.local_sources.paths.LocalPaths`
+(pydantic-settings, env prefix `LOCAL_`) and are **repo-relative**. See §3 for
 the three ways to point them at real storage (zero-config, `.env`, or symlink). A
 repo-root `.env` is loaded automatically (see `.env.example`). The clip CLIs
 additionally accept explicit `--input-dir` / `--output-dir` / `--aoi` flags that

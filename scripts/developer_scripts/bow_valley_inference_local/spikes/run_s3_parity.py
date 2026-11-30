@@ -3,7 +3,8 @@
 Thin entrypoint over :func:`snow_galileo.data.local_sources.parity.s3.run_s3_ortho_spike`. It
 supplies the SNAP ortho graph shipped alongside this script, then reports median |Δ|
 and correlation for the ortho output vs the production :class:`S3Adapter` swath-warp,
-both against the GEE reference patch. Run from the repo root::
+both against the GEE reference patch. Runs from any directory; input paths resolve as
+given, else against the repo root::
 
     uv run python scripts/developer_scripts/bow_valley_inference_local/spikes/run_s3_parity.py
 """
@@ -24,6 +25,7 @@ from snow_galileo.data.local_sources.parity.s3 import (
     run_s3_ortho_spike,
     stats,
 )
+from snow_galileo.data.local_sources.paths import REPO_ROOT, LocalPaths, resolve_existing_path
 from snow_galileo.data.local_sources.s3 import S3Adapter
 
 logger = structlog.get_logger(__name__)
@@ -40,25 +42,25 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="S3 OLCI ortho parity spike (TASK-011, SNAP).")
     parser.add_argument(
         "--product",
-        type=Path,
-        default=Path(
-            "data/clipped_bow_valley_selection_raw/sentinel3/"
+        type=resolve_existing_path,
+        default=LocalPaths().clipped_root
+        / "sentinel3"
+        / (
             "S3A_OL_1_EFR____20250401T183122_20250401T183422_20250402T192445"
             "_0179_124_184_1980_PS1_O_NT_004.zip"
         ),
     )
     parser.add_argument(
         "--ref",
-        type=Path,
-        default=Path(
-            "tests/fixtures/gee_reference_patches/"
-            "PR_20250406_562863.8459204244427383_5653083.7883343594148755.tif"
-        ),
+        type=resolve_existing_path,
+        default=REPO_ROOT
+        / "tests/fixtures/gee_reference_patches"
+        / "PR_20250406_562863.8459204244427383_5653083.7883343594148755.tif",
     )
     parser.add_argument("--day", type=str, default="2025-04-01")
     parser.add_argument("--timestep", type=int, default=2)
     parser.add_argument("--gpt", type=Path, default=DEFAULT_GPT)
-    parser.add_argument("--graph", type=Path, default=_GRAPH)
+    parser.add_argument("--graph", type=resolve_existing_path, default=_GRAPH)
     parser.add_argument("--workdir", type=Path, default=None)
     args = parser.parse_args()
 

@@ -34,6 +34,7 @@ from snow_galileo.data.local_sources.cube_cache_cli import (
 )
 from snow_galileo.data.local_sources.grid import build_grid
 from snow_galileo.data.local_sources.parallel_export import export_cells_parallel
+from snow_galileo.data.local_sources.paths import resolve_existing_path
 from snow_galileo.data.local_sources.settings import CubeSettings
 
 logger = structlog.get_logger(__name__)
@@ -78,7 +79,7 @@ def export(
     ] = CachePolicy.PROMPT,
 ) -> None:
     """Export one cube per ``(cell, window_end)`` from the clipped archive (parallel)."""
-    settings = CubeSettings.from_yaml(config)
+    settings = CubeSettings.from_yaml(resolve_existing_path(config))
 
     # Resolve reuse/overwrite ONCE in this parent process before any worker spawns; the
     # pool then reuses the resulting (clean or kept) dir. Fail loud on a non-TTY prompt
@@ -138,7 +139,7 @@ def clean_cache(
     catch. Constructs the cache once with ``overwrite=True`` — the only path that clears —
     in this single parent process, so there is no cross-worker clear race.
     """
-    settings = CubeSettings.from_yaml(config)
+    settings = CubeSettings.from_yaml(resolve_existing_path(config))
     root = settings.cube_cache_dir
     # Count first (read-only scan), then clear via the overwrite path.
     before = len(CubeCache(root, settings.cache_max_entries))

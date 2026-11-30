@@ -5,17 +5,19 @@ from typing import Annotated
 import typer
 
 from snow_galileo.data.local_sources.grid import KeepRule, generate
-from snow_galileo.data.local_sources.paths import LocalPaths
+from snow_galileo.data.local_sources.paths import REPO_ROOT, LocalPaths, resolve_existing_path
 from snow_galileo.data.local_sources.settings import DEFAULT_WINDOW_END, DEFAULT_WINDOW_START
 
-#: Repo-root-relative default paths (resolved against the package's repo root).
+# Input paths resolve as given, else against the repo root (resolve_existing_path), so the
+# script runs from any directory. Output defaults are anchored to the repo root; an explicit
+# output path is taken relative to the CWD.
 DEFAULT_LEGACY_CSV: Path = Path("tests/fixtures/sampled_cells_bow_river_with_dates.csv")
 #: AOI default resolves from LocalPaths (env-overridable, LOCAL_ prefix) so the
-#: grid generator and the clip stage share one source of truth — see
+#: grid generator and the clip stage share one source of truth; see
 #: data/BOW_VALLEY_DATA_LAYOUT.md.
 DEFAULT_AOI_PATH: Path = LocalPaths().aoi_path
-DEFAULT_OUTPUT_CSV: Path = Path("configs/bow_valley/cube_cells.csv")
-DEFAULT_MANIFEST_PATH: Path = Path("configs/bow_valley/cell_filter_manifest.csv")
+DEFAULT_OUTPUT_CSV: Path = REPO_ROOT / "configs/bow_valley/cube_cells.csv"
+DEFAULT_MANIFEST_PATH: Path = REPO_ROOT / "configs/bow_valley/cell_filter_manifest.csv"
 
 
 def generate_grid_csv(
@@ -42,9 +44,11 @@ def generate_grid_csv(
 ) -> None:
     """Emit the generated cube CSV and the kept/dropped cell manifest."""
     keep_rule: KeepRule = "fully_inside" if require_fully_inside else "centre_in"
+    resolved_legacy_csv = resolve_existing_path(legacy_csv)
+    resolved_aoi_path = resolve_existing_path(aoi_path)
     cube_csv = generate(
-        cube_cells_csv=legacy_csv,
-        aoi_path=aoi_path,
+        cube_cells_csv=resolved_legacy_csv,
+        aoi_path=resolved_aoi_path,
         output_csv=output_csv,
         manifest_path=manifest_path,
         keep_rule=keep_rule,
@@ -55,7 +59,7 @@ def generate_grid_csv(
 
 
 def main() -> None:
-    """CLI entry point (single command — emits the cube CSV + manifest)."""
+    """CLI entry point (single command: emits the cube CSV + manifest)."""
     typer.run(generate_grid_csv)
 
 

@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from snow_galileo.data.local_sources.settings import CubeSettings
+from snow_galileo.data.local_sources.settings import CubeSettings, InferenceSettings
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CUBE_YAML = REPO_ROOT / "configs" / "bow_valley" / "cube.yaml"
@@ -78,3 +78,34 @@ def test_invalid_mode_rejected(tmp_path):
     bad.write_text("mode: Z\n")
     with pytest.raises(Exception):
         CubeSettings.from_yaml(bad)
+
+
+def test_relative_yaml_paths_anchor_to_repo_root(monkeypatch, tmp_path):
+    """Relative paths in cube.yaml resolve against the repo root, not the CWD."""
+    yaml_path = tmp_path / "cube.yaml"
+    yaml_path.write_text(
+        "archive_root: data/some_archive\n"
+        "processing_root: data/some_processing\n"
+        "cube_cells_csv: configs/some_cells.csv\n"
+        "aoi_path: data/some_aoi.geojson\n"
+    )
+    monkeypatch.chdir(tmp_path)
+
+    settings = CubeSettings.from_yaml(yaml_path)
+
+    assert settings.archive_root == REPO_ROOT / "data/some_archive"
+    assert settings.processing_root == REPO_ROOT / "data/some_processing"
+    assert settings.cube_cells_csv == REPO_ROOT / "configs/some_cells.csv"
+    assert settings.aoi_path == REPO_ROOT / "data/some_aoi.geojson"
+
+
+def test_inference_relative_paths_anchor_to_repo_root(monkeypatch, tmp_path):
+    """Relative checkpoint/out_dir in inference settings resolve against the repo root."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("INFER_CHECKPOINT", "logging_checkpoints/x.pth")
+    monkeypatch.setenv("INFER_OUT_DIR", "data/fsc_out")
+
+    settings = InferenceSettings()
+
+    assert settings.checkpoint == REPO_ROOT / "logging_checkpoints/x.pth"
+    assert settings.out_dir == REPO_ROOT / "data/fsc_out"

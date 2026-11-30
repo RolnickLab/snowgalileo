@@ -1,8 +1,8 @@
 """CLI wrapper: run the S1 GRD → S1_GRD parity spike (SNAP) for one cell.
 
 Thin entrypoint over :func:`snow_galileo.data.local_sources.parity.s1.run_s1_spike`. It
-supplies the SNAP graph that ships alongside this script. Run from the repo root
-so the repo-relative defaults and ``src`` imports resolve::
+supplies the SNAP graph that ships alongside this script. Runs from any directory;
+input paths resolve as given, else against the repo root::
 
     uv run python scripts/developer_scripts/bow_valley_inference_local/spikes/run_s1_parity.py \
         --ref tests/fixtures/gee_reference_patches
@@ -16,6 +16,7 @@ from pathlib import Path
 import structlog
 
 from snow_galileo.data.local_sources.parity.s1 import DEFAULT_GPT, run_s1_spike
+from snow_galileo.data.local_sources.paths import REPO_ROOT, LocalPaths, resolve_existing_path
 
 logger = structlog.get_logger(__name__)
 
@@ -27,19 +28,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="S1 GRD parity spike (TASK-005, SNAP).")
     parser.add_argument(
         "--granule",
-        type=Path,
-        default=Path(
-            "data/bow_valley_selection_raw/sentinel1/"
-            "S1C_IW_GRDH_1SDV_20250330T013724_20250330T013749_001664_002BB2_88AD.zip"
-        ),
+        type=resolve_existing_path,
+        default=LocalPaths().raw_root
+        / "sentinel1"
+        / "S1C_IW_GRDH_1SDV_20250330T013724_20250330T013749_001664_002BB2_88AD.zip",
     )
     parser.add_argument(
         "--ref",
-        type=Path,
-        default=Path("tests/fixtures/gee_reference_patches"),
+        type=resolve_existing_path,
+        default=REPO_ROOT / "tests/fixtures/gee_reference_patches",
     )
     parser.add_argument("--gpt", type=Path, default=DEFAULT_GPT)
-    parser.add_argument("--graph", type=Path, default=_GRAPH)
+    parser.add_argument("--graph", type=resolve_existing_path, default=_GRAPH)
     parser.add_argument("--workdir", type=Path, default=None)
     args = parser.parse_args()
 
