@@ -41,7 +41,7 @@ written by pipeline code. Per-modality subdirs (`dem/`, `worldcover/`, `era5/`,
 `landsat8/`, `landsat9/`, `modis/`, `viirs/`, `sentinel1/`, `sentinel2/`,
 `sentinel3/`). Layout and per-sensor formats are detailed in
 [`../docs/local_data_processing.md` §1](../docs/local_data_processing.md).
-Read by: `01_process_raw_dataset.py`, `create_stac_catalog.py`. The raw Sentinel-1
+Read by: `01_process_raw_dataset.py`. The raw Sentinel-1
 granules here are also read by `01_process_raw_dataset.py process-s1` (ESA SNAP) —
 read-only — into the S1 SNAP cache.
 
