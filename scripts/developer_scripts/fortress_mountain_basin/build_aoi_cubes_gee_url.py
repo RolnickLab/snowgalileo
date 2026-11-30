@@ -31,7 +31,7 @@ these filenames (or map by the CSV's UTM bounds / ``cell_id``) itself. Cube down
 unaffected.
 
 Example:
-    uv run python scripts/developer_scripts/build_aoi_cubes_gee_url.py \\
+    uv run python scripts/developer_scripts/fortress_mountain_basin/build_aoi_cubes_gee_url.py \\
         --aoi data/fortress_mountain_basin_aoi.geojson \\
         --start-date 2025-04-06 --end-date 2025-04-13 \\
         --tifs-folder fortress_cubes --dry-run

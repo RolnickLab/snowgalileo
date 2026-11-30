@@ -27,9 +27,9 @@ symlinked, read-only, to a loader-parsable name whose lat/lon come **from the CS
 symlinks live in a temp dir and are deleted on exit; no cube on disk is renamed or moved.
 
 Example:
-    uv run python scripts/developer_scripts/infer_aoi_cubes.py \\
-            --cube-csv configs/aoi_cubes/cube_cells.csv \\
-        --cube-dir data/aoi_cubes \\
+    uv run python scripts/developer_scripts/fortress_mountain_basin/infer_aoi_cubes.py \\
+        --cube-csv configs/fortress_basin/cube_cells.csv \\
+        --cube-dir data/fortress_mountain_basin \\
         --out-dir data/outputs/fortress_fsc
 """
 
@@ -291,9 +291,9 @@ def _predict_day(
 def main(
     cube_csv: Annotated[
         Path, typer.Option(help="Cube CSV written by build_aoi_cubes_gee_url.py.")
-    ] = Path("configs/aoi_cubes/cube_cells.csv"),
+    ] = Path("configs/fortress_basin/cube_cells.csv"),
     cube_dir: Annotated[Path, typer.Option(help="Directory holding the downloaded cubes.")] = Path(
-        "data/aoi_cubes"
+        "data/fortress_mountain_basin"
     ),
     out_dir: Annotated[Path, typer.Option(help="Where the daily FSC COGs are written.")] = Path(
         "data/outputs/aoi_fsc"

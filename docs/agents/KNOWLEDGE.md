@@ -261,7 +261,7 @@ Working branch: ablations (https://github.com/marlens123/presto-v3/tree/ablation
     touching the cache, the manifest or the adapter.
   - **Usable S1 date ranges for this AOI: `≤ 2021-12` or `≥ 2025-04-06`.** The Fortress
     Mountain run (19 dates, 2022-03-09 … 2023-05-24, all 475 cubes) sits entirely inside the
-    hole; `data/aoi_cubes` (2025-04-01…03) misses the resumption by three days. Both are
+    hole; `data/fortress_mountain_basin_2025-04` (2025-04-01…03) misses the resumption by three days. Both are
     legitimately S1-free.
   - **Model caveat, not a data bug:** inference over that range runs with an entire modality
     permanently masked against a checkpoint finetuned where S1 was present at some timesteps.

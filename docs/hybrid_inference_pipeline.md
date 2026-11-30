@@ -94,7 +94,7 @@ Step 1 calls `ee.Initialize(project=EE_PROJECT, …)`. Two things must be true:
 
 Downloaded cubes land under `DATA_FOLDER/<tifs-folder>`, where `DATA_FOLDER` is the
 repo's `data/` directory (`config.py:244`). `--tifs-folder` is a folder **name** (it may
-contain subdirs, e.g. `fortress_mountain_basin/cubes`), not an absolute path.
+contain subdirs, e.g. `my_aoi/cubes`), not an absolute path.
 
 ## Step 1 — build cubes
 
@@ -104,25 +104,28 @@ cube CSV, then downloads one 8-day, 308-band cube per `(cell, day)` in GEE `url`
 ```
 uv run python scripts/developer_scripts/fortress_mountain_basin/build_aoi_cubes_gee_url.py \
   --aoi data/fortress_mountain_basin_aoi.geojson \
-  --start-date 2025-04-01 --end-date 2025-04-30 \
-  --tifs-folder fortress_mountain_basin/cubes \
-  --out-csv configs/aoi_cubes/cube_cells.csv
+  --days data/fortress_mountain_basin/date_file.txt \
+  --tifs-folder fortress_mountain_basin \
+  --out-csv configs/fortress_basin/cube_cells.csv
 ```
+
+For a contiguous range, replace `--days …` with `--start-date 2025-04-01 --end-date 2025-04-30`.
 
 Key options:
 
-| Option          | Default                                    | Notes                                                               |
-| --------------- | ------------------------------------------ | ------------------------------------------------------------------- |
-| `--aoi`         | (required)                                 | GeoJSON, single Polygon, any declared CRS (reprojected to lon/lat). |
-| `--start-date`  | (required)                                 | First window-end day, `YYYY-MM-DD`, inclusive.                      |
-| `--end-date`    | (required)                                 | Last window-end day, `YYYY-MM-DD`, inclusive.                       |
-| `--tifs-folder` | `aoi_cubes`                                | Download folder **name** under `data/`.                             |
-| `--out-csv`     | `../configs/fortress_basin/cube_cells.csv` | Where the cube CSV is written.                                      |
-| `--mode`        | `url`                                      | `url` (download) / `cloud` / `drive`. `url` is the hybrid default.  |
-| `--max-workers` | `4`                                        | Parallel download threads (`url` only). Keep low — GEE throttles.   |
-| `--limit`       | `None`                                     | Cap CSV rows for a smoke run.                                       |
-| `--check-gcp`   | `False`                                    | Skip already-exported tifs (needs a configured bucket).             |
-| `--dry-run`     | `False`                                    | Write the CSV only; do not touch Earth Engine.                      |
+| Option          | Default                            | Notes                                                                                          |
+| --------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `--aoi`         | (required)                         | GeoJSON, single Polygon, any declared CRS (reprojected to lon/lat).                            |
+| `--start-date`  | `None`                             | First window-end day, `YYYY-MM-DD`, inclusive. Needs `--end-date`.                             |
+| `--end-date`    | `None`                             | Last window-end day, `YYYY-MM-DD`, inclusive.                                                  |
+| `--days`        | `None`                             | File of `YYYY-MM-DD` dates, one per line, no blank lines. Overrides `--start-date/--end-date`. |
+| `--tifs-folder` | `aoi_cubes`                        | Download folder **name** under `data/`.                                                        |
+| `--out-csv`     | `configs/aoi_cubes/cube_cells.csv` | Where the cube CSV is written.                                                                 |
+| `--mode`        | `url`                              | `url` (download) / `cloud` / `drive`. `url` is the hybrid default.                             |
+| `--max-workers` | `4`                                | Parallel download threads (`url` only). Keep low — GEE throttles.                              |
+| `--limit`       | `None`                             | Cap CSV rows for a smoke run.                                                                  |
+| `--check-gcp`   | `False`                            | Skip already-exported tifs (needs a configured bucket).                                        |
+| `--dry-run`     | `False`                            | Write the CSV only; do not touch Earth Engine.                                                 |
 
 **Smoke first.** Verify the CSV before spending quota:
 
@@ -144,23 +147,23 @@ daily COG with `DailyMosaicWriter`.
 
 ```
 uv run python scripts/developer_scripts/fortress_mountain_basin/infer_aoi_cubes.py \
-  --cube-csv configs/aoi_cubes/cube_cells.csv \
-  --cube-dir data/fortress_mountain_basin/cubes \
+  --cube-csv configs/fortress_basin/cube_cells.csv \
+  --cube-dir data/fortress_mountain_basin \
   --out-dir data/fortress_mountain_basin/daily_fsc \
   --device cuda
 ```
 
 Key options:
 
-| Option         | Default                                    | Notes                                                                                          |
-| -------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `--cube-csv`   | `../configs/fortress_basin/cube_cells.csv` | The CSV step 1 wrote (single source of truth).                                                 |
-| `--cube-dir`   | `data/aoi_cubes`                           | Where step 1 downloaded the cubes.                                                             |
-| `--out-dir`    | `data/outputs/aoi_fsc`                     | Daily FSC COG output dir.                                                                      |
-| `--config`     | `configs/bow_valley/inference.yaml`        | Checkpoint, eval config, batch size, device.                                                   |
-| `--device`     | config value (`cuda`)                      | Override, e.g. `cpu`. **No automatic CPU fallback** — set `cpu` explicitly on a GPU-less host. |
-| `--batch-size` | config value (`16`)                        | Cells per forward pass; override for VRAM.                                                     |
-| `--limit-days` | `None`                                     | Process the first N days only (smoke run).                                                     |
+| Option         | Default                                 | Notes                                                                                          |
+| -------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `--cube-csv`   | `configs/fortress_basin/cube_cells.csv` | The CSV step 1 wrote (single source of truth).                                                 |
+| `--cube-dir`   | `data/fortress_mountain_basin`          | Where step 1 downloaded the cubes.                                                             |
+| `--out-dir`    | `data/outputs/aoi_fsc`                  | Daily FSC COG output dir.                                                                      |
+| `--config`     | `configs/bow_valley/inference.yaml`     | Checkpoint, eval config, batch size, device.                                                   |
+| `--device`     | config value (`cuda`)                   | Override, e.g. `cpu`. **No automatic CPU fallback** — set `cpu` explicitly on a GPU-less host. |
+| `--batch-size` | config value (`16`)                     | Cells per forward pass; override for VRAM.                                                     |
+| `--limit-days` | `None`                                  | Process the first N days only (smoke run).                                                     |
 
 **Smoke on CPU first** to isolate plumbing bugs from CUDA/VRAM ones:
 
@@ -173,15 +176,20 @@ nodata −9999. For the Fortress AOI (25 cells over a 5×5 km area) each mosaic 
 
 ## Worked example — Fortress Mountain Basin (verified run)
 
-The pipeline was run end to end, both scripts back to back, over
-`data/fortress_mountain_basin_aoi.geojson` for `2025-04-01 .. 2025-04-30`:
+The pipeline was run end to end with the two commands above, over
+`data/fortress_mountain_basin_aoi.geojson` for the 19 dates in
+`data/fortress_mountain_basin/date_file.txt` (2022-03-09 to 2023-05-24):
 
-- **Cubes** (`data/fortress_mountain_basin/cubes/`): 25 cells × 30 days = **750** cubes,
-  each 100×100 px, 308 bands, EPSG:32611.
-- **FSC** (`data/fortress_mountain_basin/daily_fsc/`): **30** daily COGs, one per day,
-  50×50 px. Spot check of `fsc_20250401.tif`: all 2500 px valid (no interior nodata),
-  values in `[0.002, 1.000]`, mean ≈ 0.78 — in range and terrain-plausible for an April
-  alpine basin.
+- **Cube CSV** (`configs/fortress_basin/cube_cells.csv`): 25 cells × 19 dates = 475 rows.
+- **Cubes** (`data/fortress_mountain_basin/`): **475** cubes, each 100×100 px, 308 bands,
+  EPSG:32611.
+- **FSC** (`data/fortress_mountain_basin/daily_fsc/`): **19** daily COGs, 50×50 px. Spot
+  check of `fsc_20220309.tif`: all 2500 px valid (no interior nodata), values in
+  `[0.019, 1.000]`, mean ≈ 0.89.
+
+A second, partial run lives in `data/fortress_mountain_basin_2025-04/`: CSV
+`configs/fortress_basin/cube_cells_2025-04.csv` (same 25 cells, 2025-04-01 to 2025-04-30, 750
+rows), but only 2025-04-01 to 04-03 were downloaded (75 cubes) and no FSC was produced.
 
 ## Things to know (gotchas)
 

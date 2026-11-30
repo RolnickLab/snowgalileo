@@ -130,7 +130,7 @@ descriptions and no `nodata` tag, and nothing reopens the file, so every cube pr
 
 Verified on disk (2026-09-02):
 
-- `data/aoi_cubes/PR_20250401_*.tif` — 308 bands, float64, EPSG:32611, 100x100, all
+- `data/fortress_mountain_basin_2025-04/PR_20250401_*.tif` — 308 bands, float64, EPSG:32611, 100x100, all
   descriptions `None`, `nodata=None` **despite** `img.unmask(-9999)` at `eo_eval.py:423`.
 - `data/fortress_validation_classic/raw/*.tif` — identical gap, so this is a url-mode exporter
   gap, not a hybrid-vs-classic difference.
@@ -241,7 +241,7 @@ Vocabulary decisions Step B must settle explicitly (these are *not* mechanical r
   **Caveat worth carrying into any use of QA60** (measured 2026-09-02, not a design issue —
   a property of the source): QA60 is present-but-identically-zero across the whole 2022-2023
   fortress archive. Scanned 7 dates from `20220309` to `20230524`: 264 QA60 bands carry data,
-  **zero** of them non-zero. `data/aoi_cubes` `20250401`: 39 of 48 bands non-zero (`1024`).
+  **zero** of them non-zero. `data/fortress_mountain_basin_2025-04` `20250401`: 39 of 48 bands non-zero (`1024`).
   This is ESA Processing Baseline 04.00 (2022-01-25) ceasing QA60 production, reinstated
   ~PB 05.11 in early 2024. QA60 is a usable diagnostic for 2024+ cubes and carries no
   information for the 2022-2023 ones — do not read clear-sky from it there.
@@ -318,7 +318,7 @@ of the chain.
 ### Trigger
 
 - **Step A**: as soon as anyone needs to inspect a GEE-URL cube in the data viewer. Currently
-  blocking — `data/aoi_cubes` and `data/fortress_mountain_basin` (550 cubes) are unopenable.
+  blocking — `data/fortress_mountain_basin_2025-04` and `data/fortress_mountain_basin` (550 cubes) are unopenable.
   Independent of Step B; no migration.
 - **Metadata stamping in `eo_eval.py`** (descriptions + `nodata` + tags): next time AOI cubes
   are generated. It is additive, and the missing `nodata` is a live correctness gap on every
