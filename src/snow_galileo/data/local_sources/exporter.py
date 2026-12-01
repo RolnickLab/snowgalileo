@@ -37,7 +37,6 @@ from shapely.geometry import box
 
 from snow_galileo.data.config import DAYS_PER_TIMESTEP, NO_DATA_VALUE, NUM_TIMESTEPS
 from snow_galileo.data.local_sources.base import (
-    CELL_TARGET_CRS,
     GridCell,
     LocalSourceAdapter,
 )
@@ -397,7 +396,7 @@ class LocalSourceExporter:
             width=width,
             count=TOTAL_BANDS,
             dtype="float32",
-            crs=CELL_TARGET_CRS,
+            crs=cell.crs,
             transform=cell.transform,
             nodata=NO_DATA_VALUE,
         ) as dst:

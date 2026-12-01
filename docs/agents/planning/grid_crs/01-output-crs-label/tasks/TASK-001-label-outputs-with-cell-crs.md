@@ -27,18 +27,18 @@ same CRS and transform.
 
 ## 3. Subtasks
 
-- [ ] 1. Write the tracer test (Red): placeholder export of a cell built with
+- [x] 1. Write the tracer test (Red): placeholder export of a cell built with
   `crs="EPSG:32612"` (bounds around easting 500000, northing 5600000) reads back `EPSG:32612`;
   a `DailyMosaicWriter` over 2x2 `EPSG:32612` cells writes a COG reading `EPSG:32612` with
   transform `from_origin(min_x, max_y, 100, 100)`.
-- [ ] 2. Write the mixed-grid test (Red): one 32611 and one 32612 cell raise `ValueError` in
+- [x] 2. Write the mixed-grid test (Red): one 32611 and one 32612 cell raise `ValueError` in
   `DailyMosaicWriter.__init__`, message naming both CRSs.
-- [ ] 3. Change `exporter.py` to write `crs=cell.crs`; drop the now-unused import if unused.
-- [ ] 4. In `DailyMosaicWriter.__init__`, collect the set of `cell.crs`; raise on more than one;
+- [x] 3. Change `exporter.py` to write `crs=cell.crs`; drop the now-unused import if unused.
+- [x] 4. In `DailyMosaicWriter.__init__`, collect the set of `cell.crs`; raise on more than one;
   store `self.crs`. In `write_day`, write `crs=self.crs`.
-- [ ] 5. Rewrite the `mosaic.py` module and class docstrings: CRS is the grid's `cell.crs`.
-- [ ] 6. Run AC-7: header comparison against commit `63c33935` (Section 6).
-- [ ] 7. Refactor on green.
+- [x] 5. Rewrite the `mosaic.py` module and class docstrings: CRS is the grid's `cell.crs`.
+- [x] 6. Run AC-7: header comparison against commit `63c33935` (Section 6).
+- [x] 7. Refactor on green.
 
 ## 4. Requirements & Constraints
 
@@ -51,13 +51,13 @@ same CRS and transform.
 
 ## 5. Acceptance Criteria
 
-- [ ] AC-1: Exported cube for an `EPSG:32612` cell has header CRS `EPSG:32612`.
-- [ ] AC-2: Mosaic over `EPSG:32612` cells has header CRS `EPSG:32612` and the expected transform.
-- [ ] AC-3: Mixed 32611/32612 grid raises `ValueError` naming both CRSs.
-- [ ] AC-6: Full suite passes.
-- [ ] AC-7: Placeholder cube and one-day mosaic over Fortress cells have equal CRS and transform
+- [x] AC-1: Exported cube for an `EPSG:32612` cell has header CRS `EPSG:32612`.
+- [x] AC-2: Mosaic over `EPSG:32612` cells has header CRS `EPSG:32612` and the expected transform.
+- [x] AC-3: Mixed 32611/32612 grid raises `ValueError` naming both CRSs.
+- [x] AC-6: Full suite passes.
+- [x] AC-7: Placeholder cube and one-day mosaic over Fortress cells have equal CRS and transform
   at `63c33935` and on the branch.
-- [ ] AC-9: `make mypy` clean; `ruff check` clean on touched files.
+- [x] AC-9: `make mypy` clean; `ruff check` clean on touched files.
 
 ## 6. Testing & Validation
 
@@ -92,3 +92,12 @@ first two cells, writes one mosaic with `np.full((10, 10), 0.5)` per cell, and w
    git add src/snow_galileo/data/local_sources/exporter.py src/snow_galileo/inference/mosaic.py tests/test_local_sources/test_output_crs.py
    git commit -m "Label cube tifs and daily mosaics with the cell CRS (closes TASK-001)"
    ```
+
+## Deviations
+
+- Test fixture dict annotated `dict[int, npt.NDArray[np.floating] | None]` (dict invariance under
+  mypy).
+- AC-7 script passed `verify_s1_cache=False` (placeholder mode skips it anyway). Result: the two
+  placeholder cubes and the 25-cell mosaic have identical CRS, transform and shape at `63c33935`
+  and on the branch.
+- Suite: 346 passed, 25 skipped (fixture-gated), 0 failed.

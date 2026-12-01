@@ -1,18 +1,18 @@
 """Daily FSC mosaic writer (TASK-015, SPEC FR-22 / AC-28 / AC-29).
 
 :class:`DailyMosaicWriter` stitches per-cell 10×10 fractional-snow-cover (FSC)
-predictions into **one COG per day** over the AOI, in EPSG:32611.
+predictions into **one COG per day** over the AOI, in the grid's CRS.
 
-**Direct UTM placement (no cross-CRS reproject).** Each cell's cube grid is
-already EPSG:32611 (PLAN §5, corrected 2026-06-04; ``cube.yaml`` ``cell_crs``), so
-each 10×10 FSC patch is already in UTM 11N at 100 m/px (``1000 m / 10 px``). The
-mosaic grid is the union of all cell bounds on that same 100 m lattice, so a
-patch maps to an **exact integer pixel offset** — placement is a block copy, not
-a warp. The SPEC's "reproject from EPSG:4326 with nearest-neighbour" wording
-predates the CRS correction; nearest is still the *only* resampling that would
-ever be permitted on a prediction raster, but with aligned 100 m cells none is
-needed (the placed values are bit-identical to the input patch — no interpolated
-FSC is ever invented).
+**Direct placement (no cross-CRS reproject).** Every cell of one grid shares one CRS
+(``GridCell.crs``; the writer rejects a mixed grid) and each cell's cube is on it,
+so each 10×10 FSC patch is already in that CRS at 100 m/px (``1000 m / 10 px``) and
+the mosaic is written in it. The mosaic grid is the union of all cell bounds on that
+same 100 m lattice, so a patch maps to an **exact integer pixel offset** — placement
+is a block copy, not a warp. The SPEC's "reproject from EPSG:4326 with
+nearest-neighbour" wording predates the CRS correction; nearest is still the *only*
+resampling that would ever be permitted on a prediction raster, but with aligned
+100 m cells none is needed (the placed values are bit-identical to the input patch — no
+interpolated FSC is ever invented).
 
 Cells are non-overlapping by construction (``grid.py`` guarantees pairwise
 intersection area 0), so the target blocks are disjoint: the writer asserts no
@@ -33,7 +33,7 @@ import structlog
 from affine import Affine
 
 from snow_galileo.data.config import NO_DATA_VALUE
-from snow_galileo.data.local_sources.base import CELL_TARGET_CRS, GridCell
+from snow_galileo.data.local_sources.base import GridCell
 
 logger = structlog.get_logger(__name__)
 
@@ -42,19 +42,19 @@ DEFAULT_FSC_PX_PER_CELL: int = 10
 
 
 class DailyMosaicWriter:
-    """Places per-cell 10×10 FSC patches into one daily COG (EPSG:32611).
+    """Places per-cell 10×10 FSC patches into one daily COG in the grid's CRS.
 
     The mosaic grid is computed once from the union of all cell bounds at the FSC
     pixel size (cell side / ``fsc_px_per_cell`` metres). Every cell maps to an
     integer block within it.
 
     Args:
-        grid: The inference grid cells (all in :data:`CELL_TARGET_CRS`).
+        grid: The inference grid cells, all sharing one ``crs``.
         out_dir: Directory the daily COGs are written to.
         fsc_px_per_cell: FSC pixels per cell side (10 → 100 m px on a 1 km cell).
 
     Raises:
-        ValueError: If ``grid`` is empty or cells are not all square / same size.
+        ValueError: If ``grid`` is empty, mixes CRSs, or cells are not all square / same size.
     """
 
     def __init__(
@@ -66,6 +66,12 @@ class DailyMosaicWriter:
     ) -> None:
         if not grid:
             raise ValueError("DailyMosaicWriter requires a non-empty grid.")
+        # Placement is an integer pixel offset with no reprojection, so a second CRS would
+        # land its blocks at the wrong place on Earth without any error.
+        grid_crs = sorted({cell.crs for cell in grid})
+        if len(grid_crs) > 1:
+            raise ValueError(f"DailyMosaicWriter requires a single-CRS grid; found {grid_crs}.")
+        self.crs = grid_crs[0]
         self.grid = grid
         self.out_dir = out_dir
         self.fsc_px_per_cell = fsc_px_per_cell
@@ -96,7 +102,7 @@ class DailyMosaicWriter:
     def _cell_offset(self, cell: GridCell) -> tuple[int, int]:
         """Return the ``(row, col)`` of a cell's FSC block top-left in the mosaic.
 
-        Computed from the cell's UTM top-left relative to the mosaic top-left,
+        Computed from the cell's top-left (grid CRS) relative to the mosaic top-left,
         divided by the FSC pixel size. Cells lie on the 100 m lattice, so the
         result is an exact integer.
         """
@@ -160,7 +166,7 @@ class DailyMosaicWriter:
             width=self.width,
             count=1,
             dtype="float32",
-            crs=CELL_TARGET_CRS,
+            crs=self.crs,
             transform=self.transform,
             nodata=NO_DATA_VALUE,
         ) as dst:

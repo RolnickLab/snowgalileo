@@ -80,9 +80,9 @@ signature change in `grid.py` or `base.py`, `CELL_TARGET_CRS` stays until stage 
 
 ## 4. 📋 Granular Implementation Steps
 
-1. **Write the tracer test**: placeholder export + mosaic in `EPSG:32612`, assert both headers (Red).
-2. **Switch the exporter to `cell.crs`**: `exporter.py` writes `crs=cell.crs` (exporter half green).
-3. **Hold the grid CRS in `DailyMosaicWriter`**: `__init__` derives `self.crs`, rejects a mixed
+1. ✅ **Write the tracer test**: placeholder export + mosaic in `EPSG:32612`, assert both headers (Red).
+2. ✅ **Switch the exporter to `cell.crs`**: `exporter.py` writes `crs=cell.crs` (exporter half green).
+3. ✅ **Hold the grid CRS in `DailyMosaicWriter`**: `__init__` derives `self.crs`, rejects a mixed
    grid; `write_day` writes it; module and class docstrings stop stating 32611 as fact (tracer green).
 4. **Add `check_cube_crs` and wire `PrebuiltCubeSource.export`**: unit + integration tests first.
 5. **Guard GEE usage in `build_aoi_cubes_gee_url.py`**: above 100 cells (4x Fortress), warn and
