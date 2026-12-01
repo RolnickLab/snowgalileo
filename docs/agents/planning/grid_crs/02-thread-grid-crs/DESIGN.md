@@ -109,10 +109,10 @@ written (Red) at the start of the hybrid slice, step 4.
 4. ✅ **Write the tracer test, then wire the hybrid scripts**: `--cell-crs` in
    `build_aoi_cubes_gee_url.py`; `_load_cube_csv` / `_build_grid` in `infer_aoi_cubes.py`;
    Fortress regressions (TASK-005).
-5. **Make `crs` required in `GridCell.from_utm_bounds`** and delete `CELL_TARGET_CRS`; fix every
+5. ✅ **Make `crs` required in `GridCell.from_utm_bounds`** and delete `CELL_TARGET_CRS`; fix every
    call site mypy reports, tests included (TASK-006).
-6. **Fix docstrings that state EPSG:32611 as fact** (FR-9) (TASK-006).
-7. **Run the regression gate**: suite, `make mypy`, AC-7 grep (TASK-006).
+6. ✅ **Fix docstrings that state EPSG:32611 as fact** (FR-9) (TASK-006).
+7. ✅ **Run the regression gate**: suite, `make mypy`, AC-7 grep (TASK-006).
 
 ## 5. ⏭️ Next Step
 

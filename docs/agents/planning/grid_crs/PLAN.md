@@ -144,6 +144,11 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
   from older runs.
 - Docstrings that state EPSG:32611 as a fact outside the hybrid path (adapters, `s1_snap.py`,
   parity): fix those touched by each stage; the rest in stage 05.
+- Tests outside this plan that still read `data/`: `test_dataset`, `test_end_to_end`,
+  `test_retrieve_season_from_filename`, `test_snowgalileo`, `test_clip_dataset`,
+  `test_local_sources/test_exporter_parity`, `test_landsat_adapter`, `test_cube_cache_wiring`.
+  Move their inputs to small fixtures under `tests/fixtures/`, or to the downloadable test
+  package (`tests/fixtures/clipped/README.md`).
 
 ## 8. Decisions & Learnings
 

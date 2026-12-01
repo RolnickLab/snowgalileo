@@ -34,6 +34,8 @@ from snow_galileo.data.config import NO_DATA_VALUE
 from snow_galileo.data.local_sources.base import GridCell
 from snow_galileo.data.local_sources.landsat import LandsatAdapter, LandsatCloudAdapter
 
+_CRS = "EPSG:32611"
+
 # --------------------------------------------------------------------------- #
 # Real-archive parity wiring
 # --------------------------------------------------------------------------- #
@@ -137,6 +139,7 @@ def synthetic_cell() -> GridCell:
         max_x=563200.0,
         max_y=5653200.0,
         px=_CELL_PX,
+        crs=_CRS,
     )
 
 

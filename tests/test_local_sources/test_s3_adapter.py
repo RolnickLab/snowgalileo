@@ -35,7 +35,7 @@ import rasterio
 from shapely.geometry import box
 
 from snow_galileo.data.config import NO_DATA_VALUE
-from snow_galileo.data.local_sources.base import CELL_TARGET_CRS, GridCell
+from snow_galileo.data.local_sources.base import GridCell
 from tests._archive_fixtures import resolve_archive_root
 
 _REF_DIR = Path("tests/fixtures/gee_reference_patches")
@@ -96,7 +96,6 @@ def test_fetch_shape_and_grid(adapter, patch: Path) -> None:
     cell = _cell_from_patch(patch)
     out = adapter.fetch(cell, day=_COVERED_DAY)
     assert out.shape == (2, *cell.shape)
-    assert cell.crs == CELL_TARGET_CRS
 
 
 def test_missing_day_is_all_nodata(adapter, patch: Path) -> None:

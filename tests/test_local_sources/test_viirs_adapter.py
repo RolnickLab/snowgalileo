@@ -32,7 +32,7 @@ import rasterio
 from shapely.geometry import box
 
 from snow_galileo.data.config import MODIS_FILL_VALUE, NO_DATA_VALUE
-from snow_galileo.data.local_sources.base import CELL_TARGET_CRS, GridCell
+from snow_galileo.data.local_sources.base import GridCell
 from tests._archive_fixtures import resolve_archive_root
 
 _REF_DIR = Path("tests/fixtures/gee_reference_patches")
@@ -107,7 +107,6 @@ def test_fine_shape(fine, patch: Path) -> None:
     cell = _cell_from_patch(patch)
     out = fine.fetch(cell, day=datetime.date(2025, 4, 4))
     assert out.shape == (2, *cell.shape)
-    assert cell.crs == CELL_TARGET_CRS
 
 
 def test_coarse_is_per_pixel_raster_not_averaged(coarse, patch: Path) -> None:

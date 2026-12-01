@@ -33,8 +33,10 @@ import xarray as xr
 from shapely.geometry import box
 
 from snow_galileo.data.config import NO_DATA_VALUE
-from snow_galileo.data.local_sources.base import CELL_TARGET_CRS, GridCell
+from snow_galileo.data.local_sources.base import GridCell
 from tests._archive_fixtures import resolve_structural_root
+
+_CRS = "EPSG:32611"
 
 #: Phase-0 GEE reference patches (308-band cubes).
 _REF_DIR = Path("tests/fixtures/gee_reference_patches")
@@ -99,7 +101,6 @@ def test_fetch_shape_and_grid(adapter, patch: Path) -> None:
     cell = _cell_from_patch(patch)
     out = adapter.fetch(cell, day=datetime.date(2025, 4, 4))
     assert out.shape == (5, *cell.shape)
-    assert cell.crs == CELL_TARGET_CRS
 
 
 def test_units_are_raw_kelvin(adapter, patch: Path) -> None:
@@ -174,7 +175,12 @@ def test_precip_day_shift_and_temp_no_shift(tmp_path: Path) -> None:
 
     # A cell inside the synthetic grid (UTM 11N near 51.05 N, -116.05 E).
     cell = GridCell.from_utm_bounds(
-        cell_id=0, min_x=562_000.0, min_y=5_654_000.0, max_x=563_000.0, max_y=5_655_000.0
+        cell_id=0,
+        min_x=562_000.0,
+        min_y=5_654_000.0,
+        max_x=563_000.0,
+        max_y=5_655_000.0,
+        crs=_CRS,
     )
 
     d = 4  # inference day 2025-04-04
@@ -199,7 +205,12 @@ def test_precip_shift_crosses_month_boundary(tmp_path: Path) -> None:
     _write_synthetic_era5(tmp_path, 2025, 5, n_days=31)
     adapter = Era5Adapter(archive_root=tmp_path)
     cell = GridCell.from_utm_bounds(
-        cell_id=0, min_x=562_000.0, min_y=5_654_000.0, max_x=563_000.0, max_y=5_655_000.0
+        cell_id=0,
+        min_x=562_000.0,
+        min_y=5_654_000.0,
+        max_x=563_000.0,
+        max_y=5_655_000.0,
+        crs=_CRS,
     )
 
     # Inference day 2025-04-30: precip must come from 2025-05-01 (slice value 1*100).

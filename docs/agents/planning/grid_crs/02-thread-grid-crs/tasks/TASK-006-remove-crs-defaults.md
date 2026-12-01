@@ -32,14 +32,14 @@ state 32611 as fact.
 
 ## 3. Subtasks
 
-- [ ] 1. Remove the `crs` default from `from_utm_bounds` and delete `CELL_TARGET_CRS` (with its
+- [x] 1. Remove the `crs` default from `from_utm_bounds` and delete `CELL_TARGET_CRS` (with its
   TODO marker); run `make mypy` to list every broken call site (this is the Red step: the type
   checker is the failing check).
-- [ ] 2. Fix each site: production code must already pass `crs`; tests pass
+- [x] 2. Fix each site: production code must already pass `crs`; tests pass
   `crs="EPSG:32611"` (a module-level `_CRS = "EPSG:32611"` where a file uses it more than once).
   Assertions `== CELL_TARGET_CRS` compare to the cell's own `crs` or the literal.
-- [ ] 3. Rewrite the FR-9 docstrings: the CRS is the cell's / grid's `crs`; mode A is 32611-only.
-- [ ] 4. Run the gate (Section 6). Refactor on green.
+- [x] 3. Rewrite the FR-9 docstrings: the CRS is the cell's / grid's `crs`; mode A is 32611-only.
+- [x] 4. Run the gate (Section 6). Refactor on green.
 
 ## 4. Requirements & Constraints
 
@@ -49,8 +49,8 @@ state 32611 as fact.
 
 ## 5. Acceptance Criteria
 
-- [ ] AC-7: `grep -rn "CELL_TARGET_CRS\|GRID_MATH_CRS" src scripts tests` prints nothing.
-- [ ] AC-11: full suite passes; `make mypy` clean; ruff check/format clean on touched files.
+- [x] AC-7: `grep -rn "CELL_TARGET_CRS\|GRID_MATH_CRS" src scripts tests` prints nothing.
+- [x] AC-11: full suite passes; `make mypy` clean; ruff check/format clean on touched files.
 
 ## 6. Testing & Validation
 
@@ -60,6 +60,26 @@ uv run pytest            # exit 0, same pass count as after TASK-005
 make mypy                # exit 0
 uv run ruff check src scripts tests && uv run ruff format --check src scripts tests
 ```
+
+## Deviations
+
+- Every touched test file uses a module `_CRS = "EPSG:32611"`, also where it is used once
+  (one rule, mechanical edit). `test_tracer_end_to_end` asserts the cube CRS against
+  `cell.crs` instead.
+- mypy found 22 sites (16 files) and none in `src`/`scripts`: production code already passed
+  `crs` after TASK-004/005.
+- Two docstrings outside the FR-9 list also stated 32611 as fact and were fixed:
+  `inference/__init__.py` (mosaic) and `local_sources/exporter.py` (cube grid).
+- Left as is (archive facts, stage 05): `viewer/renderers.py` S2 jp2 and S1 SNAP tif comments.
+- Review follow-up (user request):
+  - Removed the tautological `assert cell.crs == _CRS` from 6 adapter tests (dem, modis, viirs,
+    s3, era5, worldcover).
+  - Tests that drive scripts moved to `tests/scripts/test_fortress_mountain_basin.py`: the 3
+    hybrid tests from `test_grid_crs.py` (tracer, mixed CSV, missing `--cell-crs`) and the 3
+    GEE size-guard tests from `test_output_crs.py`.
+  - `test_grid.py` and `test_cube_csv.py` read the AOI from a committed copy,
+    `tests/fixtures/bow_valley_inference_aoi.geojson` (4 KB), not `data/`.
+- Results: AC-7 grep empty; suite 365 passed, 25 skipped; mypy and ruff clean.
 
 ## 7. Completion Protocol
 

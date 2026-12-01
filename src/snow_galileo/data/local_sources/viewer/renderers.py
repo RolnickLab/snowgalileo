@@ -525,7 +525,7 @@ class _Sentinel3Renderer:
 
 
 # --------------------------------------------------------------------------- #
-# PLAN-V2 — cube band + daily-FSC renderers (Stage-2 outputs, EPSG:32611)
+# PLAN-V2 — cube band + daily-FSC renderers (Stage-2 outputs, grid CRS)
 # --------------------------------------------------------------------------- #
 
 # Cube + FSC nodata sentinel (the exporter / mosaic writer fill).
@@ -547,7 +547,7 @@ _FSC_COLORMAP = "turbo"
 def _read_output_band_4326(
     path: Path, *, band: int, long_edge: int
 ) -> tuple[npt.NDArray[np.floating], tuple[float, float, float, float], str]:
-    """Decimated read of one band of a 32611 output raster, warped to EPSG:4326.
+    """Decimated read of one band of a grid-CRS output raster, warped to EPSG:4326.
 
     Masks the ``-9999`` output nodata to NaN before the warp so it neither stretches
     nor reprojects in. Returns ``(array_4326, bounds_4326, src_crs)``.

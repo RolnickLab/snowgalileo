@@ -23,6 +23,8 @@ import pytest
 from snow_galileo.data.local_sources.base import GridCell, LocalSourceAdapter, SpatialKind
 from snow_galileo.data.local_sources.exporter import LocalSourceExporter
 
+_CRS = "EPSG:32611"
+
 _ARCHIVE = Path("data/clipped_bow_valley_selection_raw")
 
 requires_archive = pytest.mark.skipif(
@@ -39,6 +41,7 @@ def _cell(cell_id: int = 0) -> GridCell:
         max_x=560_100.0,
         max_y=5_650_100.0,
         px=10,
+        crs=_CRS,
     )
 
 

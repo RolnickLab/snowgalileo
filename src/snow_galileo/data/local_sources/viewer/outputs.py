@@ -6,10 +6,10 @@ filesystem directly rather than reusing ``manifest.load_products``.
 
 Filename contracts (verified on disk, see ``PLAN-V2-CUBE-FSC-TABS.md`` §3):
 
-* Cube — ``PR_<YYYYMMDD>_<lat>_<lon>_SC<cc>.tif`` (308 bands, EPSG:32611, band
+* Cube — ``PR_<YYYYMMDD>_<lat>_<lon>_SC<cc>.tif`` (308 bands, grid CRS, band
   descriptions ``<var>_t<idx>`` for the 38 dynamic vars × 8 timesteps, then 4
   un-suffixed statics ``DEM``/``slope``/``aspect``/``Map``).
-* Daily FSC — ``fsc_<YYYYMMDD>.tif`` (single band, EPSG:32611, values ∈ [0, 1]).
+* Daily FSC — ``fsc_<YYYYMMDD>.tif`` (single band, grid CRS, values ∈ [0, 1]).
 
 The cube band catalogue is read from the cube's **own descriptions** (single source of
 truth) — band selection downstream matches by description, never by a hardcoded offset, so

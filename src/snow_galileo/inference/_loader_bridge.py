@@ -70,7 +70,7 @@ def masked_output_for_tif(tif_path: Path) -> MaskedOutput:
     std-normalized inputs, which yields wrong-but-plausible predictions.
 
     Args:
-        tif_path: A 308-band ``PR_*.tif`` cube on the EPSG:32611 cell grid.
+        tif_path: A 308-band ``PR_*.tif`` cube on its cell's grid.
 
     Returns:
         The masked-output tuple of input tensors (no batch dim), ready to be

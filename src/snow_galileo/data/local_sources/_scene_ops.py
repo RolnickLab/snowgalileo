@@ -52,7 +52,7 @@ def cell_window(ds: rasterio.io.DatasetReader, cell: GridCell) -> Window | None:
 
     Args:
         ds: An open rasterio dataset for one source band (native CRS/transform).
-        cell: The target grid cell (its ``polygon`` is in :data:`CELL_TARGET_CRS`).
+        cell: The target grid cell (its ``polygon`` is in ``cell.crs``).
 
     Returns:
         A clamped :class:`rasterio.windows.Window`, or ``None`` if the cell footprint

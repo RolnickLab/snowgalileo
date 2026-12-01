@@ -23,6 +23,8 @@ from snow_galileo.data.local_sources.parallel_export import (
     export_cells_parallel,
 )
 
+_CRS = "EPSG:32611"
+
 _CELL_M = 1_000.0
 _BASE_X = 450_000.0
 _BASE_Y = 5_621_000.0
@@ -36,6 +38,7 @@ def _cell(cell_id: int, col: int) -> GridCell:
         min_y=_BASE_Y - _CELL_M,
         max_x=min_x + _CELL_M,
         max_y=_BASE_Y,
+        crs=_CRS,
     )
 
 

@@ -18,10 +18,10 @@ Contents:
   inherit, so the edge-bleed guard lives in one place (REVIEW_AUDIT #4).
 - :func:`create_placeholder` — the ``-9999`` array a missing acquisition returns.
 
-**Target grid (CRS is law, corrected 2026-06-04).** Cells target
-``EPSG:32611`` (UTM 11N) at ``scale=10`` m, ``100×100`` px — matching the GEE
-reference patches produced by ``export_from_csv_utm`` (see PLAN §3 Grid+CRS table
-and ``docs/agents/KNOWLEDGE.md``). The downstream loader reads neither the tif CRS
+**Target grid (CRS is law).** Cells target their grid's projected CRS
+(``GridCell.crs``, one CRS per grid) at ``scale=10`` m, ``100×100`` px, matching the
+GEE reference patches produced by ``export_from_csv_utm`` (see
+``docs/agents/KNOWLEDGE.md``). The downstream loader reads neither the tif CRS
 nor transform, so this choice is driven purely by AC-27 parity.
 
 **Out of scope here (declared, not implemented).** Same-tile/date coalesce and
@@ -53,11 +53,6 @@ from snow_galileo.data.config import (
 
 # --- Target-grid constants (CRS is law) ------------------------------------ #
 
-# TODO Generalize CRS management for other regions
-
-#: Per-cell target CRS — UTM 11N. Matches the GEE reference patches' grid.
-CELL_TARGET_CRS: str = "EPSG:32611"
-
 #: Per-cell raster side length in pixels (100 = 1000 m / 10 m).
 CELL_TARGET_PX: int = DATASET_OUTPUT_HW_HIGH_RES
 
@@ -82,13 +77,13 @@ class GridCell:
     Attributes:
         cell_id: Stable identifier (unique within a grid; used for the cube-cache
             shard path ``cube_cache/{cell_id}/…``).
-        crs: Target CRS string (always :data:`CELL_TARGET_CRS`).
-        transform: North-up affine mapping pixel → :data:`CELL_TARGET_CRS` metres,
+        crs: The grid's CRS (projected, metres); one CRS per grid.
+        transform: North-up affine mapping pixel → ``crs`` metres,
             origin at the cell's top-left ``(min_x, max_y)``, ``10`` m pixels.
         shape: ``(height, width)`` in pixels — always
             ``(CELL_TARGET_PX, CELL_TARGET_PX)``.
-        polygon: The cell footprint as a shapely polygon in :data:`CELL_TARGET_CRS`
-            metres (the UTM bbox the cell was built from).
+        polygon: The cell footprint as a shapely polygon in ``crs`` metres (the bbox
+            the cell was built from).
     """
 
     cell_id: int
@@ -106,10 +101,10 @@ class GridCell:
         min_y: float,
         max_x: float,
         max_y: float,
-        crs: str = CELL_TARGET_CRS,
+        crs: str,
         px: int = CELL_TARGET_PX,
     ) -> GridCell:
-        """Build a :class:`GridCell` from its UTM bounding box.
+        """Build a :class:`GridCell` from its bounding box in ``crs``.
 
         The affine transform is north-up with origin at ``(min_x, max_y)`` and
         ``px × px`` pixels sized so the raster spans exactly the bbox — i.e.
@@ -122,7 +117,7 @@ class GridCell:
             min_y: Southern bound (CRS metres).
             max_x: Eastern bound (CRS metres).
             max_y: Northern bound (CRS metres).
-            crs: Target CRS (defaults to :data:`CELL_TARGET_CRS`).
+            crs: The grid's CRS (no default: a silent fallback would misplace cells).
             px: Raster side length in pixels (defaults to :data:`CELL_TARGET_PX`).
 
         Returns:

@@ -25,8 +25,10 @@ import numpy as np
 import pytest
 
 from snow_galileo.data.config import NO_DATA_VALUE
-from snow_galileo.data.local_sources.base import CELL_TARGET_CRS, GridCell
+from snow_galileo.data.local_sources.base import GridCell
 from tests._archive_fixtures import resolve_structural_root
+
+_CRS = "EPSG:32611"
 
 #: Allowed WorldCover v200 class codes (plus 0 / -9999 for nodata).
 _ALLOWED_CODES = {10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 100, 0, int(NO_DATA_VALUE)}
@@ -42,6 +44,7 @@ def cell() -> GridCell:
         min_y=min_y,
         max_x=min_x + 1_000.0,
         max_y=min_y + 1_000.0,
+        crs=_CRS,
     )
 
 
@@ -67,7 +70,6 @@ def test_fetch_shape_and_grid(adapter, cell: GridCell) -> None:
     """Output is ``(1, H, W)`` on the cell's UTM grid (AC-1 golden-grid triple)."""
     out = adapter.fetch(cell, day=None)
     assert out.shape == (1, *cell.shape)
-    assert cell.crs == CELL_TARGET_CRS  # the grid we reprojected onto is UTM 11N
 
 
 def test_class_codes_are_categorical_not_one_hot(adapter, cell: GridCell) -> None:

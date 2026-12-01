@@ -40,6 +40,8 @@ from snow_galileo.data.local_sources.s2 import (
 )
 from tests._archive_fixtures import resolve_archive_root
 
+_CRS = "EPSG:32611"
+
 #: Real S2 clipped archive (parity only). Slim crops can't preserve JP2 reflectance
 #: bit-exactly, so this is archive-gated; download into tests/fixtures/archive/sentinel2.
 _S2_ROOT = resolve_archive_root("sentinel2", pattern="*.zip")
@@ -187,6 +189,7 @@ def synthetic_cell() -> GridCell:
         max_x=563200.0,
         max_y=5653200.0,
         px=_CELL_PX,
+        crs=_CRS,
     )
 
 

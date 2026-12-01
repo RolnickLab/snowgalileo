@@ -15,7 +15,7 @@ Per ``(cell, window_end)`` it:
 3. Stacks the eight day-blocks (304 bands), then appends the four **static**
    bands once (DEM/slope/aspect/Map) → **308 bands** in
    ``create_ee_image`` order (dynamic × T, then static).
-4. Writes a multiband ``float32`` GeoTIFF on the cell's **EPSG:32611** target
+4. Writes a multiband ``float32`` GeoTIFF on the cell's target
    grid (``-9999`` nodata) under the ``PR_{YYYYMMDD}_{LAT}_{LON}_SC00.tif``
    filename the unchanged loader parses (``layout.build_cube_filename``).
 

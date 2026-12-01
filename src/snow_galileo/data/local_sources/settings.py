@@ -63,8 +63,8 @@ class CubeSettings(BaseSettings):
             edge. Ignored in mode A.
         window_start: First inference day (inclusive).
         window_end: Last inference day (inclusive).
-        cell_crs: Per-cell target CRS — UTM 11N (matches the GEE reference
-            patches; see ``docs/agents/KNOWLEDGE.md``).
+        cell_crs: Grid CRS passed to ``build_grid``. Mode A accepts only
+            ``EPSG:32611``; mode B tiles in it.
         cache_max_entries: FIFO cap on the per-(modality, cell, day) ``.npz`` cache.
     """
 

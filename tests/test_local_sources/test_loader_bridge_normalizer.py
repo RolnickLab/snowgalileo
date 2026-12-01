@@ -29,6 +29,8 @@ from snow_galileo.fsc.landsat_eval import LandsatEvalDataset
 from snow_galileo.inference._loader_bridge import _inference_normalizer, masked_output_for_tif
 from snow_galileo.utils import config_dir
 
+_CRS = "EPSG:32611"
+
 _MIN_X = 450_000.0
 _MIN_Y = 5_620_000.0
 _CELL_SIZE_M = 1_000.0
@@ -56,6 +58,7 @@ def valid_cube(tmp_path: Path) -> Path:
         min_y=_MIN_Y,
         max_x=_MIN_X + _CELL_SIZE_M,
         max_y=_MIN_Y + _CELL_SIZE_M,
+        crs=_CRS,
     )
     exporter = LocalSourceExporter(out_dir=tmp_path, placeholder=True)
     cube = exporter.export(cell=cell, window_end=_WINDOW_END)

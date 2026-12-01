@@ -25,7 +25,7 @@
 - [x] FR-4: `GRID_MATH_CRS` is renamed `MODE_A_CRS = "EPSG:32611"` and used only on the mode A
   path (`load_cells`, `_make_transformer`, `generate`). `build_cells` and `build_grid` raise
   `ValueError` when `mode == "A"` and `crs` is not `MODE_A_CRS`.
-- [ ] FR-5: `base.CELL_TARGET_CRS` is deleted; `GridCell.from_utm_bounds` takes `crs` with no
+- [x] FR-5: `base.CELL_TARGET_CRS` is deleted; `GridCell.from_utm_bounds` takes `crs` with no
   default.
 - [x] FR-6: `build_aoi_cubes_gee_url.py` takes a required `--cell-crs`, normalizes it once with
   `normalize_grid_crs`, and passes the result to tiling and the CSV builder.
@@ -35,7 +35,7 @@
   raw `crs` string (the join key with the GEE filename).
 - [x] FR-8: `03_export_bow_valley_cube.py` and `04_infer_bow_valley_daily_fsc.py` call
   `build_grid(..., crs=cube.cell_crs)`. `CubeSettings.cell_crs` keeps its `EPSG:32611` default.
-- [ ] FR-9: docstrings and comments stop stating EPSG:32611 / UTM 11N as fact in `grid.py`,
+- [x] FR-9: docstrings and comments stop stating EPSG:32611 / UTM 11N as fact in `grid.py`,
   `base.py`, `settings.py` (`cell_crs`), `_scene_ops.py`, `_loader_bridge.py`,
   `viewer/outputs.py`, `viewer/renderers.py`, `build_aoi_cubes_gee_url.py` (including the usage
   example) and `infer_aoi_cubes.py`. Mode A docstrings say it is 32611-only.
@@ -73,7 +73,7 @@
 - [x] AC-5: `_load_cube_csv` on a CSV holding `EPSG:32611` and `EPSG:32612` rows raises
   `ValueError` naming both.
 - [x] AC-6: `build_aoi_cubes_gee_url.py` without `--cell-crs` exits non-zero (missing option).
-- [ ] AC-7: `grep -rn "CELL_TARGET_CRS\|GRID_MATH_CRS" src scripts tests` returns nothing.
+- [x] AC-7: `grep -rn "CELL_TARGET_CRS\|GRID_MATH_CRS" src scripts tests` returns nothing.
 - [x] AC-8 (hybrid regression): `build_aoi_cubes_gee_url.py --aoi <Fortress AOI> --start-date 2025-04-01 --end-date 2025-04-30 --cell-crs EPSG:32611 --dry-run` writes a CSV byte-identical
   to `configs/fortress_basin/cube_cells_2025-04.csv`.
 - [x] AC-9 (hybrid regression): `infer_aoi_cubes.py --limit-days 1 --device cpu` on the Fortress
@@ -83,7 +83,7 @@
   CSV from `generate` (Bow Valley `cube_cells.csv` + AOI) is byte-identical, and the mode B
   `build_grid` (Bow Valley AOI, inset 5000 m) gives equal `GridCell` lists (id, bounds,
   transform, crs, shape).
-- [ ] AC-11: full suite passes (no new failures); `make mypy` clean; `ruff check` and
+- [x] AC-11: full suite passes (no new failures); `make mypy` clean; `ruff check` and
   `ruff format --check` clean on touched files.
 
 ## 5. Dependencies
@@ -102,7 +102,8 @@
 
 ## 7. Verification Plan
 
-Tests in a new `tests/test_local_sources/test_grid_crs.py` (stage 02), in DESIGN §4 order:
+Tests in `tests/test_local_sources/test_grid_crs.py` (src) and
+`tests/scripts/test_fortress_mountain_basin.py` (hybrid scripts), in DESIGN §4 order:
 
 1. `normalize_grid_crs` (AC-2); tiling in two CRSs and the geographic reject (AC-3); mode A
    guard (AC-4). Existing grid tests pass `crs="EPSG:32611"` (TASK-004).
@@ -113,7 +114,7 @@ Tests in a new `tests/test_local_sources/test_grid_crs.py` (stage 02), in DESIGN
 4. Gate commands:
 
 ```bash
-uv run pytest tests/test_local_sources/test_grid_crs.py -v      # AC-1..AC-6
+uv run pytest tests/test_local_sources/test_grid_crs.py tests/scripts -v   # AC-1..AC-6
 grep -rn "CELL_TARGET_CRS\|GRID_MATH_CRS" src scripts tests     # AC-7: no output
 uv run pytest                                                   # AC-11
 make mypy                                                       # AC-11

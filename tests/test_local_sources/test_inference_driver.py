@@ -30,6 +30,8 @@ from snow_galileo.inference.mosaic import DailyMosaicWriter
 from snow_galileo.inference.windows import eight_day_window, inference_days
 from snow_galileo.masking import MaskedOutput
 
+_CRS = "EPSG:32611"
+
 # A 1 km cell at 100 m FSC px → 10×10 block per cell.
 _CELL_M = 1_000.0
 _FSC_PX = 10
@@ -47,6 +49,7 @@ def _cell(cell_id: int, col: int, row: int) -> GridCell:
         min_y=max_y - _CELL_M,
         max_x=min_x + _CELL_M,
         max_y=max_y,
+        crs=_CRS,
     )
 
 
@@ -541,7 +544,7 @@ def test_driver_end_to_end_predicts_from_a_real_cube(tmp_path: Path) -> None:
     """
     from rasterio.windows import Window
 
-    from snow_galileo.data.local_sources.base import CELL_TARGET_CRS, CELL_TARGET_PX
+    from snow_galileo.data.local_sources.base import CELL_TARGET_PX
     from snow_galileo.data.local_sources.layout import build_cube_filename, cell_centre_lat_lon
     from snow_galileo.inference.driver import InferenceGridDriver
     from snow_galileo.inference.prebuilt import PrebuiltCubeSource
@@ -567,7 +570,12 @@ def test_driver_end_to_end_predicts_from_a_real_cube(tmp_path: Path) -> None:
     # The cell the crop covers, so cube and grid cannot drift.
     min_x, max_y = transform.c, transform.f
     cell = GridCell.from_utm_bounds(
-        cell_id=0, min_x=min_x, min_y=max_y - _CELL_M, max_x=min_x + _CELL_M, max_y=max_y
+        cell_id=0,
+        min_x=min_x,
+        min_y=max_y - _CELL_M,
+        max_x=min_x + _CELL_M,
+        max_y=max_y,
+        crs=_CRS,
     )
     lat, lon = cell_centre_lat_lon(cell=cell)
     cube = cube_dir / build_cube_filename(window_end=day, lat=lat, lon=lon)
@@ -581,7 +589,7 @@ def test_driver_end_to_end_predicts_from_a_real_cube(tmp_path: Path) -> None:
         width=CELL_TARGET_PX,
         count=data.shape[0],
         dtype="float32",
-        crs=CELL_TARGET_CRS,
+        crs=_CRS,
         transform=transform,
         nodata=NO_DATA_VALUE,
     ) as dst:
