@@ -86,7 +86,7 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
 
 | #   | Slug              | Goal                                                                                                | Done when                                                                                                                                                                                                               | Depends on | Status |
 | --- | ----------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| 01  | output-crs-label  | Outputs write `cell.crs`; cube consumers check the CRS of cubes they read. Zero behaviour change.   | Exporter and mosaic write `cell.crs`. The mosaic writer rejects a mixed-CRS grid. `infer_aoi_cubes.py` and 04 `--cubes-only` fail loudly on a cube CRS mismatch. GEE size prompt above 100 cells. 32611 tifs unchanged. | -          | active |
+| 01  | output-crs-label  | Outputs write `cell.crs`; cube consumers check the CRS of cubes they read. Zero behaviour change.   | Exporter and mosaic write `cell.crs`. The mosaic writer rejects a mixed-CRS grid. `infer_aoi_cubes.py` and 04 `--cubes-only` fail loudly on a cube CRS mismatch. GEE size prompt above 100 cells. 32611 tifs unchanged. | -          | done   |
 | 02  | thread-grid-crs   | The hybrid scripts take the CRS as input; grid functions, `infer_aoi_cubes` grid and mosaic use it. | All plan phase 1 criteria pass                                                                                                                                                                                          | 01         | later  |
 | 03  | local-crs-wiring  | Local pipeline takes the CRS from config end to end.                                                | Mode A validates against `cell_crs`; `00 --cell-crs`; `cell_crs` required; cube cache carries a grid fingerprint                                                                                                        | 02         | later  |
 | 04  | s1-native-crs     | SNAP terrain-corrects each granule into its own UTM zone.                                           | SNAP cache rebuilt; S1 adapter handles mixed-zone same-date granules; S1 parity vs GEE no worse than today                                                                                                              | 03         | later  |
@@ -106,6 +106,9 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
   - No output path or handoff check reads `CELL_TARGET_CRS`; all of them use `cell.crs`.
   - 02 can therefore delete the constant without touching the writers or the checks.
 - **Frozen:** writers and checks take the CRS from `GridCell.crs`, and `GridCell` is unchanged.
+- **Delivered (2026-11-30, `7574c8c1`..`7a9e7363`):** as promised. The only remaining reader of
+  `CELL_TARGET_CRS` outside `base.py` is `infer_aoi_cubes._load_cube_csv` (cube CSV `crs` column,
+  owned by 02) plus docstrings.
 - **Open:**
   - How the CRS reaches the grid functions (02 decides).
   - The cube CSV `crs` column (`build_cube_dataframe*`) belongs to 02.
@@ -182,3 +185,11 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
   Valley AOI (limited GEE usage). Full Bow Valley runs are local-pipeline only, in plan phase 2.
 - 2026-11-30: GEE quota guard in stage 01: `build_aoi_cubes_gee_url.py` prompts above 100 cells
   (4x Fortress). Counts cells, not cubes; no `--yes` bypass.
+- 2026-11-30: Stage 01 done (TASK-001..003).
+  - `check_cube_crs` reads the GeoTIFF header, not the filename: a Fortress cube named
+    `..._EPSG:32611.tif` but labelled 32612 was caught. Median 1.08 ms per cube.
+  - Fortress basin: 25 cells; one CPU inference day takes ~50 s. Use it for hybrid validation.
+  - Scripts under `scripts/` are tested by loading them with `importlib` and driving `app` with
+    `CliRunner`; `load_aoi_polygon` needs a one-feature `FeatureCollection`. Reuse in stage 02.
+  - Stage 02 must replace `_load_cube_csv`'s constant check and keep the CRS spelling identical
+    between the cube CSV and GEE filenames (`..._{crs}.tif`).
