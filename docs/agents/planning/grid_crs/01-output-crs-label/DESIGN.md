@@ -6,7 +6,7 @@ Two writers label their output with the constant `base.CELL_TARGET_CRS` instead 
 the cube exporter (`exporter.py`, `LocalSourceExporter.export`) and the daily mosaic
 (`mosaic.DailyMosaicWriter.write_day`). Two cube consumers never check the CRS of the cubes they
 read: 04 `--cubes-only` (`PrebuiltCubeSource`) and the hybrid `infer_aoi_cubes.py` (GEE cubes).
-Constraints: zero behaviour change for Bow Valley (every `cell.crs` is `EPSG:32611` today), no
+Constraints: zero behaviour change for today's 32611 outputs (every `cell.crs` is `EPSG:32611` today), no
 signature change in `grid.py` or `base.py`, `CELL_TARGET_CRS` stays until stage 02.
 
 ## 2. 🧠 Architectural Approach (Trade-offs & Strategy)
@@ -26,6 +26,9 @@ signature change in `grid.py` or `base.py`, `CELL_TARGET_CRS` stays until stage 
 +  check_cube_crs(*, cube: Path, crs: str) -> None      # ValueError on mismatch
    PrebuiltCubeSource.export
 +    check_cube_crs(cube=cube, crs=cell.crs)
+ scripts/developer_scripts/fortress_mountain_basin/build_aoi_cubes_gee_url.py
+   main (after tiling, before EarthEngineExporterEval)
++    > GEE_CELL_WARNING_THRESHOLD cells: warn + typer.confirm(abort=True)
  scripts/developer_scripts/fortress_mountain_basin/infer_aoi_cubes.py
    main (per cube, next to _check_cube_shape)
 +    check_cube_crs(cube=cube, crs=<the cell's crs>)
@@ -60,7 +63,7 @@ signature change in `grid.py` or `base.py`, `CELL_TARGET_CRS` stays until stage 
 - **Integration, `PrebuiltCubeSource.export`:** a tif written at the 32611 cell's expected name
   with a 32612 header raises; a matching one returns its path.
 - **Unit, mosaic guard:** a grid mixing 32611 and 32612 cells raises `ValueError` in `__init__`.
-- **Bow Valley regression:** existing `test_tracer_end_to_end` (`crs == CELL_TARGET_CRS`) and
+- **32611 regression (Fortress cells):** existing `test_tracer_end_to_end` (`crs == CELL_TARGET_CRS`) and
   driver/mosaic tests stay green; a placeholder cube and a mosaic written before and after the
   change have identical CRS and transform (headers compared, not md5).
 - **Hybrid wiring:** no test harness loads `infer_aoi_cubes.py`; verify by one real run on the
@@ -82,9 +85,11 @@ signature change in `grid.py` or `base.py`, `CELL_TARGET_CRS` stays until stage 
 3. **Hold the grid CRS in `DailyMosaicWriter`**: `__init__` derives `self.crs`, rejects a mixed
    grid; `write_day` writes it; module and class docstrings stop stating 32611 as fact (tracer green).
 4. **Add `check_cube_crs` and wire `PrebuiltCubeSource.export`**: unit + integration tests first.
-5. **Wire `infer_aoi_cubes.py`**: call `check_cube_crs` per cube next to `_check_cube_shape`;
+5. **Guard GEE usage in `build_aoi_cubes_gee_url.py`**: above 100 cells (4x Fortress), warn and
+   `typer.confirm(abort=True)` before any Earth Engine call; `--dry-run` skips it. Test first.
+6. **Wire `infer_aoi_cubes.py`**: call `check_cube_crs` per cube next to `_check_cube_shape`;
    validate with one real Fortress run.
-6. **Run the regression gate**: full test suite, `make mypy`, Bow Valley header comparison, and
+7. **Run the regression gate**: full test suite, `make mypy`, Fortress header comparison, and
    the `--cubes-only` per-cube timing check.
 
 ## 5. ⏭️ Next Step

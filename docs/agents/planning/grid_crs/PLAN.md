@@ -47,10 +47,12 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
 - [ ] Local pipeline, light wiring only:
   - `03`/`04` pass `CubeSettings.cell_crs` (default stays `EPSG:32611`) to `build_grid`;
   - mode A raises unless the CRS is `EPSG:32611`, as `load_cells` does today.
-- [ ] Bow Valley output is unchanged:
-  - mode A and mode B cube CSVs are byte-identical;
-  - the `GridCell` lists are equal;
-  - cube tifs and the mosaic keep the same CRS and transform.
+- [ ] `build_aoi_cubes_gee_url.py` warns and asks to confirm before any GEE call when the AOI
+  tiles to more than 100 cells (4x the 25-cell Fortress basin).
+- [ ] Today's 32611 output is unchanged:
+  - cube tifs and the mosaic keep the same CRS and transform, checked on Fortress cells;
+  - local pipeline only, no GEE call: the Bow Valley mode A and mode B cube CSVs from
+    `build_grid` / `build_cube_dataframe` are byte-identical and the `GridCell` lists are equal.
 - [ ] A test builds a mode B grid and a GEE cube CSV in a second CRS and asserts the CSV `crs`
   column and `GridCell.crs`.
 
@@ -69,6 +71,9 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
 - One CRS per run. No mixed-CRS cells within one grid.
 - Plan phase 1: local pipeline work stays light, new arguments where signatures change.
 - `make mypy` stays clean, and no new test failures.
+- **The hybrid pipeline never runs on the full Bow Valley AOI.** GEE usage is limited, and that
+  AOI is far too large to build GEE cubes for. Hybrid testing and validation use the Fortress
+  basin AOI only. The full Bow Valley AOI is for the local pipeline, in plan phase 2.
 
 ## 4. Non-goals
 
@@ -79,13 +84,13 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
 
 ## 5. Stages
 
-| #   | Slug              | Goal                                                                                                | Done when                                                                                                                                                                                   | Depends on | Status |
-| --- | ----------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| 01  | output-crs-label  | Outputs write `cell.crs`; cube consumers check the CRS of cubes they read. Zero behaviour change.   | Exporter and mosaic write `cell.crs`. The mosaic writer rejects a mixed-CRS grid. `infer_aoi_cubes.py` and 04 `--cubes-only` fail loudly on a cube CRS mismatch. Bow Valley tifs unchanged. | -          | active |
-| 02  | thread-grid-crs   | The hybrid scripts take the CRS as input; grid functions, `infer_aoi_cubes` grid and mosaic use it. | All plan phase 1 criteria pass                                                                                                                                                              | 01         | later  |
-| 03  | local-crs-wiring  | Local pipeline takes the CRS from config end to end.                                                | Mode A validates against `cell_crs`; `00 --cell-crs`; `cell_crs` required; cube cache carries a grid fingerprint                                                                            | 02         | later  |
-| 04  | s1-native-crs     | SNAP terrain-corrects each granule into its own UTM zone.                                           | SNAP cache rebuilt; S1 adapter handles mixed-zone same-date granules; S1 parity vs GEE no worse than today                                                                                  | 03         | later  |
-| 05  | adapter-crs-audit | No adapter assumes zone 11 (RESEARCH §4).                                                           | A local cube builds for a fixture cell outside zone 11                                                                                                                                      | 03         | later  |
+| #   | Slug              | Goal                                                                                                | Done when                                                                                                                                                                                                               | Depends on | Status |
+| --- | ----------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| 01  | output-crs-label  | Outputs write `cell.crs`; cube consumers check the CRS of cubes they read. Zero behaviour change.   | Exporter and mosaic write `cell.crs`. The mosaic writer rejects a mixed-CRS grid. `infer_aoi_cubes.py` and 04 `--cubes-only` fail loudly on a cube CRS mismatch. GEE size prompt above 100 cells. 32611 tifs unchanged. | -          | active |
+| 02  | thread-grid-crs   | The hybrid scripts take the CRS as input; grid functions, `infer_aoi_cubes` grid and mosaic use it. | All plan phase 1 criteria pass                                                                                                                                                                                          | 01         | later  |
+| 03  | local-crs-wiring  | Local pipeline takes the CRS from config end to end.                                                | Mode A validates against `cell_crs`; `00 --cell-crs`; `cell_crs` required; cube cache carries a grid fingerprint                                                                                                        | 02         | later  |
+| 04  | s1-native-crs     | SNAP terrain-corrects each granule into its own UTM zone.                                           | SNAP cache rebuilt; S1 adapter handles mixed-zone same-date granules; S1 parity vs GEE no worse than today                                                                                                              | 03         | later  |
+| 05  | adapter-crs-audit | No adapter assumes zone 11 (RESEARCH §4).                                                           | A local cube builds for a fixture cell outside zone 11                                                                                                                                                                  | 03         | later  |
 
 ## 6. Stage Contracts
 
@@ -173,3 +178,7 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
 - 2026-11-30: Stage 02 mosaic/viewer wiring checked: `DailyMosaicWriter` takes the CRS from the
   cells (stage 01) and the viewer warps from each file's own CRS, so the only code change is
   `infer_aoi_cubes._build_grid` passing the CSV CRS. Docstrings on the hybrid path are fixed in 02.
+- 2026-11-30: Hybrid testing and validation use the Fortress basin AOI only, never the full Bow
+  Valley AOI (limited GEE usage). Full Bow Valley runs are local-pipeline only, in plan phase 2.
+- 2026-11-30: GEE quota guard in stage 01: `build_aoi_cubes_gee_url.py` prompts above 100 cells
+  (4x Fortress). Counts cells, not cubes; no `--yes` bypass.
