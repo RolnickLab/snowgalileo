@@ -6,7 +6,7 @@ future session can act without re-deriving the analysis.
 
 Nothing here is scheduled. An entry earning a schedule should graduate to its own `PLAN.md`.
 
-Last updated: 2026-11-27
+Last updated: 2026-11-30
 
 ______________________________________________________________________
 
@@ -377,3 +377,235 @@ None. The code lives on `main` (PR #83), so the tests belong there, not in a ref
 
 Next change to `_loader_bridge.py`, the masking code, or the loader's `exclude_prediction_*`
 flags, or before the full-run cubes are re-measured against the check.
+
+______________________________________________________________________
+
+## 4. The raw-processing stage is silent for hours on non-S1 sources
+
+Status: **Requested, not diagnosed. Small, standalone.**
+
+### Symptom
+
+`01_process_raw_dataset.py clip-source` / `clip-all` / `process-all` log one line per source
+(`clip-source`, `src/snow_galileo/data/local_sources/clip/orchestrator.py:148`) and then loop
+over every product with no further output. Some sources take an hour or more, so a frozen run
+and a working one look the same. S1 (`process-s1`) is not affected.
+
+### The fix
+
+Inside the per-product loop in `clip_one_source` (`orchestrator.py:151`):
+
+- one log line per product: `source`, `i/n`, product name, resulting `action`, elapsed seconds;
+- a running summary per source at the end (counts by action, total time). `_summarize` in the
+  CLI already counts by action, so reuse it.
+
+Log per product, not per N products: product counts are small (hundreds) and each product is
+slow, so the volume is fine. A progress bar (`rich`/`tqdm`) does not mix with structlog
+output and does not show up in a `nohup` log, so do not use one.
+
+### Blockers
+
+None.
+
+### Trigger
+
+The next time the clip stage is run on a new region or re-run after a clipper change.
+
+______________________________________________________________________
+
+## 5. Optimization pass on the local-inference pipeline
+
+Status: **Requested, not measured. Profile before changing anything.**
+
+### Symptom
+
+Several stages take hours: clip (entry 4), S1 SNAP (`process-s1`), and the cube export inside
+the fused build+infer sweep. The inference forward pass is not the bottleneck. The driver
+measured 6.3 → 20.8 cubes/s from 1 → 4 export workers, plateauing past 4
+(`src/snow_galileo/inference/driver.py:87`, `:253`), and `04_infer_bow_valley_daily_fsc.py`
+already states that export, not the forward pass, dominates the sweep.
+
+### The fix
+
+No candidate fixes yet: nobody has measured where the time goes. Steps:
+
+1. Add timing per stage and per modality (entry 4's per-product timing covers clip; add the
+   same to the exporter, per adapter `fetch`).
+2. Profile one representative day of the fused sweep (`py-spy record` on parent and workers).
+3. Only then pick targets. Likely suspects, unverified: repeated opens of the same scene across
+   cells (the scene adapters window per cell, see memory `s2-landsat-windowed-read-oom`), the
+   4-worker plateau (I/O or GIL bound?), and cube-cache hit rate.
+
+Any change to an adapter's `fetch` must bump `CACHE_VERSION` (`cube_cache.py:53`) and keep
+the AC-27 parity tests green.
+
+### Blockers
+
+None technical. Profiling needs a real archive run, not the test fixtures.
+
+### Trigger
+
+Before the next full Bow Valley run, or when a run's wall-clock blocks iteration.
+
+______________________________________________________________________
+
+## 6. Virtual cubes: build on a CPU job, infer on a GPU job
+
+Status: **Requested. Half built: the per-day store exists; cubes are still materialized, and
+build and inference run in one process.**
+
+### Goal
+
+Split the local-inference pipeline into two SLURM jobs:
+
+1. **CPU job (long):** archive → cache. Fills every block the requested `(cell, day)` cubes
+   need. No GPU, no cube tifs.
+2. **GPU job (short):** cache → `MaskedOutput` → model → daily FSC COGs. Never touches the raw
+   or clipped archive.
+
+Chained with `sbatch --dependency=afterok:<cpu_job>`. A "cube" becomes virtual: the key
+`(cell_id, window_end)`, resolved against the cache and the grid.
+
+### Symptom
+
+- **GPU held during CPU work.** The fused sweep (`04_infer_bow_valley_daily_fsc.py` without
+  `--cubes-only`) assembles cubes and runs the model in one process, so a GPU allocation sits
+  idle for the export, which dominates the sweep (entry 5).
+- **Storage.** The only split available today is `03_export` (CPU) + `--cubes-only` (GPU),
+  which materializes every cube as a 308-band `PR_*.tif`. Consecutive days share 7 of 8
+  timesteps, so the cubes hold each day's data about 8 times over: 476,135 cubes, 5.9 TB in
+  `data/bow_valley_processing` (entry 2), against a 14 GB per-day cache. Growth is linear in
+  cells × days, with that ~8× constant.
+
+### What already exists
+
+- **The per-day store.** `CubeCache` (`src/snow_galileo/data/local_sources/cube_cache.py`)
+  stores each dynamic block per `(modality, cell, day)` as `.npz`, built specifically to avoid
+  the 8× duplication. `adapter.fetch(cell, day)` does not depend on the window, so one block
+  serves all 8 windows that include its day (`exporter.py:349-354`).
+- **The cell location.** `layout.cell_centre_lat_lon(cell)` derives the lat/lon from the grid
+  cell. The grid CSV (`configs/bow_valley/cube_cells.csv`) plus the day list already identify
+  every virtual cube. No pointer file or manifest is needed to carry the location.
+
+### The gaps
+
+1. **Statics are not cached.** `_assemble` refetches DEM/slope/aspect/WorldCover on every cube
+   (`exporter.py:331-335`). A GPU job that must not touch the archive needs them in the cache:
+   one entry per cell, day-independent.
+2. **No cache-only assembly.** `export` always goes through the adapters on a miss and always
+   writes a tif (`exporter.py:372-416`). The GPU side needs an assembly that reads the cache
+   only and **fails on a miss**. Falling back to the adapters would need the archive, SNAP and
+   the S1 cache on the GPU node, and would quietly turn the GPU job back into a CPU job.
+3. **The loader only takes a file**, and reads two model inputs from its **name**: lat/lon
+   (`landsat_eval.py:259-267`, entry 1) and the prediction month (`month_array_from_file`,
+   `:225`). The driver reaches it via `masked_output_for_tif(path)`
+   (`inference/_loader_bridge.py:58`).
+4. **No completeness pre-flight.** The CPU job can stop partway. The GPU job must check per day
+   that every block of every cell is present and skip incomplete days whole, as
+   `--cubes-only` already does for missing cubes (`missing_cubes.txt`).
+5. **Eviction must be off in the build job.** Day-frontier eviction prunes past
+   `max_entries`; the cache is now the deliverable, so the build job must never evict.
+
+### The fix
+
+GPU side, simplest first:
+
+- **Option A, no loader change (do this first).** The GPU job assembles each cube from the
+  cache and writes it as a tif to node-local disk (`$SLURM_TMPDIR`), named with the existing
+  `build_cube_filename`. It feeds the tif to `masked_output_for_tif`, then deletes it. Bit-exact
+  with today by construction: same bytes, same filename, same loader. Cost: one ~12 MB local
+  write + read per cube, on local SSD, against a forward pass that runs at ~20 cubes/s.
+- **Option B, loader seam (only if A's round-trip shows up in the entry 5 profile).** Split
+  `_tif_to_array` into "read the file" and "array + lat/lon + month → `DatasetOutput`", and
+  build the `MaskedOutput` in memory. Parity holds as long as the caller passes the same
+  4 dp lat/lon from `cell_centre_lat_lon`. This touches the "downstream is sacred" loader;
+  entry 1 becomes a follow-up, not a blocker.
+
+CPU side: a build command (a flag on `03_export` or a new subcommand) that runs the adapters
+for every `(cell, day)` in the run, caches dynamic blocks and statics, writes no tifs, and
+evicts nothing. It parallelizes across SLURM array tasks by **day range**; per-cell
+directories plus atomic writes keep concurrent tasks from clobbering each other.
+
+### Blockers
+
+1. **File count on the cluster (likely the real blocker).** The cache stores one file per
+   `(modality, cell, day)`. The full grid is ~18k cells (`cube_cells.csv`), so with ~9
+   modalities and ~100 days that is on the order of **10^7 files**. DRAC file-count quotas sit
+   around 10^5 to 10^6 per filesystem, and Lustre handles millions of small files badly.
+   Measure the real count first. If confirmed, pack the store into **one file per day**
+   (e.g. zarr or HDF5, holding all cells and modalities for that day). That is also the
+   literal "one cube per day" layout, and it gives array tasks a natural one-task-per-file
+   write boundary. This means changing `CubeCache`'s storage format, so bump `CACHE_VERSION`.
+2. **Viewer and `PrebuiltCubeSource` read materialized cubes.** Keep a "materialize days X..Y"
+   path (Option A's assembly with a persistent `out_dir`) for debugging and the viewer Cube tab.
+3. **CPU cost on the GPU job is unmeasured.** Cache reads, stacking and normalization run on the
+   GPU job's CPUs. Request enough CPUs per GPU; measure before sizing.
+4. **Option B only:** loader change under the "downstream is sacred" policy; re-run AC-27.
+
+### Trigger
+
+Before running the local pipeline on a SLURM cluster, or before the next full Bow Valley run.
+Measure blocker 1 first, since it decides the cache's storage format.
+
+______________________________________________________________________
+
+## 7. `docs/agents/KNOWLEDGE.md` does not scale to a team or to agents
+
+Status: **Requested. Diagnosed below; the best-practice research is not done.**
+
+### Symptom
+
+Measured 2026-11-30:
+
+- **One file, 406 lines, ~4.5k words**, mixing four kinds of content: GEE-era domain notes,
+  dated decisions ("Decided 2026-06-01", "user-ruled"), gotchas, and long incident write-ups
+  (S1 dropout, S3 scale factor, sinusoidal shear).
+- **Nothing loads it.** There is no repo `CLAUDE.md` / `AGENTS.md` and no `.claude/rules/`.
+  It reaches an agent only through one person's user-level `~/CLAUDE.md` rule. A
+  collaborator's agent never sees it.
+- **14 `[[...]]` links point into one person's private Claude auto-memory**
+  (`~/.claude/projects/.../memory/`), which is not in the repo. They are dead links for
+  everyone else, and the same facts are kept in two places that drift apart.
+- **Stale.** 13 paths still use the pre-rename `src/data/`, `src/fsc/`, `src/inference/`
+  layout; line 1 names the `ablations` branch; the last section says `scr/snow_galileo`.
+- **One author in history** (`git log`): there is no review or ownership. Entries are
+  appended, never pruned.
+
+### Direction (to verify by research before acting)
+
+Split by **where the reader is working**, not into one file per fact with frontmatter.
+Frontmatter only pays when a tool reads it; otherwise it is decoration on a file sprawl.
+Candidates, simplest first:
+
+1. **Repo-level entry point.** A short checked-in `CLAUDE.md` (or `AGENTS.md`, which other
+   agent tools also read) that names the hard invariants and points to the topic files. This
+   alone fixes "nothing loads it".
+2. **Topic files next to the code they describe.** For example, the clip gotchas go with
+   `clip/`, the cube cache rules with `cube_cache.py`, and the TASK-016 invariants with the
+   loader bridge. Options: nested `CLAUDE.md` per package directory (loaded when an agent works
+   there), or Claude Code's path-scoped rules (`.claude/rules/*.md` with a `paths:` glob in
+   the frontmatter). The second is the one case where frontmatter does real work. Confirm
+   current behaviour in the Claude Code docs before choosing.
+3. **Decisions become ADRs** (`docs/adr/NNNN-*.md`, one decision each, with status and
+   date). That gives the "decided / superseded" history a home and stops it bloating the
+   gotcha files.
+4. **Incident write-ups move to `docs/agents/bugs/`** (already exists) or to the ADRs; the
+   topic file keeps one line plus a link.
+5. **Personal memory stays personal.** Shared facts get promoted into the repo files; the
+   `[[...]]` links are replaced by repo-relative links.
+
+Questions the research must answer: how nested `CLAUDE.md` and path-scoped rules are actually
+loaded (and their token cost), whether `AGENTS.md` is needed for collaborators on other
+tools, and how comparable multi-person repos keep these files short (review on PR, an owner
+per file, pruning).
+
+### Blockers
+
+1. Agreeing with collaborators on the layout. It changes how everyone's agents get context.
+2. The migration is one manual pass: re-verify every entry against current code (13 stale paths
+   prove some are wrong), and drop what the code or tests already state.
+
+### Trigger
+
+Before a second person or agent starts working in the repo regularly, or the next time an
+entry is added and the file grows past about 500 lines.
