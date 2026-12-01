@@ -21,7 +21,7 @@ aborts with no GEE call.
 
 ## 3. Subtasks
 
-- [ ] 1. Write tests (Red), loading the script with `importlib.util.spec_from_file_location` and
+- [x] 1. Write tests (Red), loading the script with `importlib.util.spec_from_file_location` and
   driving `app` with `typer.testing.CliRunner`. Synthetic 4326 AOI GeoJSONs near
   (-115.2, 50.8): one tiling to more than 100 cells, one to at most 100 (assert the counts with
   `tile_aoi_to_cells` first). Patch the module's `EarthEngineExporterEval` with a `MagicMock`
@@ -30,11 +30,11 @@ aborts with no GEE call.
     built;
   - large AOI with `--dry-run`: exit 0, CSV written, no prompt;
   - small AOI: exit 0, no prompt text in output, mock called once.
-- [ ] 2. Add `GEE_CELL_WARNING_THRESHOLD: int = 100` with a comment (4x the 25-cell Fortress
+- [x] 2. Add `GEE_CELL_WARNING_THRESHOLD: int = 100` with a comment (4x the 25-cell Fortress
   basin, GEE quota) and, after the `dry_run` return and before `EarthEngineExporterEval`, warn
   and `typer.confirm(..., abort=True)` when `len(list_of_cells)` exceeds it. Message: cells,
   days, cubes to export (`len(frame)`), and that GEE usage is limited (Green).
-- [ ] 3. Refactor on green.
+- [x] 3. Refactor on green.
 
 ## 4. Requirements & Constraints
 
@@ -45,9 +45,9 @@ aborts with no GEE call.
 
 ## 5. Acceptance Criteria
 
-- [ ] AC-11: large AOI + `n` aborts non-zero with the warning and no exporter; `--dry-run` never
+- [x] AC-11: large AOI + `n` aborts non-zero with the warning and no exporter; `--dry-run` never
   prompts; an AOI of at most 100 cells never prompts.
-- [ ] AC-6: full suite passes. AC-9: `make mypy` clean; `ruff check` clean on touched files.
+- [x] AC-6: full suite passes. AC-9: `make mypy` clean; `ruff check` clean on touched files.
 
 ## 6. Testing & Validation
 
@@ -68,3 +68,10 @@ uv run ruff check scripts/developer_scripts/fortress_mountain_basin/build_aoi_cu
    git add scripts/developer_scripts/fortress_mountain_basin/build_aoi_cubes_gee_url.py tests/test_local_sources/test_output_crs.py
    git commit -m "Ask before a large GEE cube export (closes TASK-003)"
    ```
+
+## Deviations
+
+- Test AOIs are written as a one-feature `FeatureCollection` (`load_aoi_polygon` requires it).
+- The dry-run test passed before the change too; it guards against the prompt moving above the
+  `--dry-run` return.
+- Suite: 353 passed, 25 skipped, 0 failed.

@@ -70,6 +70,11 @@ app = typer.Typer(add_completion=False, help="Build AOI FSC cubes via the GEE UR
 #: The GeoJSON default CRS (RFC 7946): WGS84 lon/lat.
 _DEFAULT_GEOJSON_CRS: str = "EPSG:4326"
 
+#: Cell count above which the export asks for confirmation: 4x the 25-cell Fortress basin.
+#: GEE usage is limited, and a wrong or oversized AOI (e.g. the full Bow Valley) would spend
+#: it on thousands of cubes.
+GEE_CELL_WARNING_THRESHOLD: int = 100
+
 
 def _load_aoi_geographic(aoi_path: Path) -> Polygon:
     """Load the AOI as a lon/lat (:data:`GEOGRAPHIC_CRS`) polygon, honouring its CRS.
@@ -200,6 +205,14 @@ def main(
             f"to {out_csv}. No cubes downloaded."
         )
         return
+
+    if len(list_of_cells) > GEE_CELL_WARNING_THRESHOLD:
+        typer.echo(
+            f"WARNING: the AOI tiles to {len(list_of_cells)} cells (threshold "
+            f"{GEE_CELL_WARNING_THRESHOLD}), {len(frame)} cubes over {len(date_list)} days. "
+            "GEE usage is limited; check this size against the GEE quota."
+        )
+        typer.confirm("Export these cubes from GEE?", abort=True)
 
     exporter = EarthEngineExporterEval(check_gcp=check_gcp, mode=mode, tifs_folder=tifs_folder)
     logger.info(

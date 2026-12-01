@@ -6,18 +6,25 @@ ignores ``cell.crs`` and writes the module constant would pass any 32611-only te
 
 from __future__ import annotations
 
+import importlib.util
+import json
 from datetime import date
 from pathlib import Path
+from types import ModuleType
+from unittest.mock import MagicMock
 
 import numpy as np
 import numpy.typing as npt
 import pytest
 import rasterio
 from rasterio.transform import from_origin
+from shapely.geometry import box
+from typer.testing import CliRunner
 
 from snow_galileo.data.config import NO_DATA_VALUE
 from snow_galileo.data.local_sources.base import GridCell
 from snow_galileo.data.local_sources.exporter import LocalSourceExporter
+from snow_galileo.data.local_sources.grid import tile_aoi_to_cells
 from snow_galileo.inference.mosaic import DailyMosaicWriter
 from snow_galileo.inference.prebuilt import PrebuiltCubeSource, check_cube_crs
 
@@ -137,3 +144,107 @@ def test_prebuilt_source_returns_cube_in_cell_crs(tmp_path: Path) -> None:
     cube = _write_tif(tmp_path / source.cube_name(cell=cell, window_end=_DAY), crs=_ZONE_11_CRS)
 
     assert source.export(cell=cell, window_end=_DAY) == cube
+
+
+# --- GEE size guard (build_aoi_cubes_gee_url.py) ---------------------------- #
+
+_BUILD_SCRIPT = (
+    Path(__file__).parents[2]
+    / "scripts"
+    / "developer_scripts"
+    / "fortress_mountain_basin"
+    / "build_aoi_cubes_gee_url.py"
+)
+# lon/lat boxes near the Fortress basin: ~14 x 13 km (well over 100 cells) and ~3 x 3 km.
+_LARGE_AOI = (-115.30, 50.75, -115.10, 50.87)
+_SMALL_AOI = (-115.22, 50.80, -115.18, 50.83)
+
+
+@pytest.fixture(scope="module")
+def build_script() -> ModuleType:
+    """The GEE build script, loaded from its path (``scripts/`` is not a package)."""
+    spec = importlib.util.spec_from_file_location("build_aoi_cubes_gee_url", _BUILD_SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _write_aoi(path: Path, bounds: tuple[float, float, float, float]) -> Path:
+    geometry = box(*bounds).__geo_interface__
+    feature = {"type": "Feature", "properties": {}, "geometry": geometry}
+    path.write_text(json.dumps({"type": "FeatureCollection", "features": [feature]}))
+    return path
+
+
+def _run_build(
+    *, module: ModuleType, aoi: Path, out_csv: Path, extra: list[str], user_input: str
+) -> tuple[int, str]:
+    args = [
+        "--aoi",
+        str(aoi),
+        "--start-date",
+        "2025-04-01",
+        "--end-date",
+        "2025-04-01",
+        "--out-csv",
+        str(out_csv),
+        *extra,
+    ]
+    result = CliRunner().invoke(module.app, args, input=user_input)
+    return result.exit_code, result.output
+
+
+def test_gee_guard_aborts_large_aoi_when_declined(
+    build_script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Above the threshold, a 'no' stops the run before Earth Engine is touched."""
+    aoi = _write_aoi(tmp_path / "aoi.geojson", _LARGE_AOI)
+    n_cells = len(tile_aoi_to_cells(box(*_LARGE_AOI)))
+    assert n_cells > build_script.GEE_CELL_WARNING_THRESHOLD
+    exporter = MagicMock()
+    monkeypatch.setattr(build_script, "EarthEngineExporterEval", exporter)
+
+    code, output = _run_build(
+        module=build_script, aoi=aoi, out_csv=tmp_path / "cubes.csv", extra=[], user_input="n\n"
+    )
+
+    assert code != 0
+    assert str(n_cells) in output
+    assert "GEE" in output
+    exporter.assert_not_called()
+
+
+def test_gee_guard_skipped_on_dry_run(
+    build_script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--dry-run never calls Earth Engine, so it never asks."""
+    aoi = _write_aoi(tmp_path / "aoi.geojson", _LARGE_AOI)
+    monkeypatch.setattr(build_script, "EarthEngineExporterEval", MagicMock())
+    out_csv = tmp_path / "cubes.csv"
+
+    code, output = _run_build(
+        module=build_script, aoi=aoi, out_csv=out_csv, extra=["--dry-run"], user_input=""
+    )
+
+    assert code == 0
+    assert out_csv.exists()
+    assert "GEE" not in output
+
+
+def test_gee_guard_silent_for_small_aoi(
+    build_script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Fortress-sized AOI exports without a prompt."""
+    aoi = _write_aoi(tmp_path / "aoi.geojson", _SMALL_AOI)
+    assert len(tile_aoi_to_cells(box(*_SMALL_AOI))) <= build_script.GEE_CELL_WARNING_THRESHOLD
+    exporter = MagicMock()
+    monkeypatch.setattr(build_script, "EarthEngineExporterEval", exporter)
+
+    code, output = _run_build(
+        module=build_script, aoi=aoi, out_csv=tmp_path / "cubes.csv", extra=[], user_input=""
+    )
+
+    assert code == 0
+    assert "GEE" not in output
+    exporter.assert_called_once()

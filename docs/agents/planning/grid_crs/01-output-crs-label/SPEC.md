@@ -25,7 +25,7 @@
   `_check_cube_shape`, against that cube's cell `crs`.
 - [x] FR-7: `mosaic.py` module and `DailyMosaicWriter` docstrings describe the CRS as the grid's
   `cell.crs`, not as EPSG:32611.
-- [ ] FR-8: `build_aoi_cubes_gee_url.py`, after tiling and before any Earth Engine call, warns
+- [x] FR-8: `build_aoi_cubes_gee_url.py`, after tiling and before any Earth Engine call, warns
   when the AOI tiles to more than `GEE_CELL_WARNING_THRESHOLD = 100` cells (4x the 25-cell
   Fortress basin) and asks to confirm with `typer.confirm(abort=True)`. The message gives cells,
   days and cubes to export and names the GEE quota. Declining (or no input) aborts with no GEE
@@ -62,7 +62,7 @@
 - [x] AC-5: Given a cube in `EPSG:32612` stored under the name `PrebuiltCubeSource` expects for an
   `EPSG:32611` cell, when `export` is called for that cell, then it raises `ValueError`; with a
   matching `EPSG:32611` cube it returns the cube path.
-- [ ] AC-6: Given the existing suite, when it runs, then every test passes (including
+- [x] AC-6: Given the existing suite, when it runs, then every test passes (including
   `test_exported_cube_is_308_band_utm_grid`, which asserts `EPSG:32611` for a default cell).
 - [x] AC-7: Given a placeholder cube and a mosaic written for the same Fortress cells at commit
   `63c33935` and after the change, when their headers are compared, then CRS and transform are
@@ -70,11 +70,11 @@
 - [x] AC-8: Given the Fortress April 2025 GEE cubes on disk, when `infer_aoi_cubes.py` runs with
   `--limit-days 1 --device cpu`, then it checks every cube of that day and writes one COG
   labelled `EPSG:32611`.
-- [ ] AC-11: Given an AOI that tiles to more than 100 cells, when `build_aoi_cubes_gee_url.py`
+- [x] AC-11: Given an AOI that tiles to more than 100 cells, when `build_aoi_cubes_gee_url.py`
   runs without `--dry-run` and the answer is `n`, then it exits non-zero, prints the cell count
   and the quota warning, and never constructs `EarthEngineExporterEval`. With `--dry-run` it
   writes the CSV and does not prompt. The Fortress basin AOI (25 cells) does not prompt.
-- [ ] AC-9: `make mypy` is clean.
+- [x] AC-9: `make mypy` is clean.
 - [x] AC-10: `check_cube_crs` median time over the Fortress April 2025 cubes is under 5 ms.
 
 ## 5. Dependencies
@@ -128,4 +128,4 @@ ______________________________________________________________________
 - [x] Requirements are measurable and falsifiable
 - [x] Every AC has a pass/fail state
 - [x] Every AC maps to a Verification Plan step
-- [ ] User has explicitly approved this SPEC
+- [x] User has explicitly approved this SPEC

@@ -85,11 +85,11 @@ signature change in `grid.py` or `base.py`, `CELL_TARGET_CRS` stays until stage 
 3. ✅ **Hold the grid CRS in `DailyMosaicWriter`**: `__init__` derives `self.crs`, rejects a mixed
    grid; `write_day` writes it; module and class docstrings stop stating 32611 as fact (tracer green).
 4. ✅ **Add `check_cube_crs` and wire `PrebuiltCubeSource.export`**: unit + integration tests first.
-5. **Guard GEE usage in `build_aoi_cubes_gee_url.py`**: above 100 cells (4x Fortress), warn and
+5. ✅ **Guard GEE usage in `build_aoi_cubes_gee_url.py`**: above 100 cells (4x Fortress), warn and
    `typer.confirm(abort=True)` before any Earth Engine call; `--dry-run` skips it. Test first.
 6. ✅ **Wire `infer_aoi_cubes.py`**: call `check_cube_crs` per cube next to `_check_cube_shape`;
    validate with one real Fortress run.
-7. **Run the regression gate**: full test suite, `make mypy`, Fortress header comparison, and
+7. ✅ **Run the regression gate**: full test suite, `make mypy`, Fortress header comparison, and
    the `--cubes-only` per-cube timing check.
 
 ## 5. ⏭️ Next Step
