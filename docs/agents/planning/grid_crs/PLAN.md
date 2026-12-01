@@ -36,7 +36,7 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
   file's own CRS. Docstrings that state EPSG:32611 as fact on the hybrid path are corrected
   (`mosaic.py`, `viewer/outputs.py`, `viewer/renderers.py`, `_loader_bridge.py`).
 - [x] A geographic or non-metre CRS is rejected at both hybrid entry points.
-- [x] The CRS is normalized once at entry (`pyproj.CRS(x).to_string()`), so the CSV `crs`
+- [x] The CRS is normalized once at entry (`EPSG:<code>`), so the CSV `crs`
   column, the GEE cube filenames and `GridCell.crs` all use one spelling.
 - [x] `GRID_MATH_CRS` and `CELL_TARGET_CRS` are deleted. `GridCell.from_utm_bounds` takes `crs`
   as a required argument.
@@ -116,8 +116,8 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
 ### 02 → 03
 
 - **02 provides:**
-  - `grid.normalize_grid_crs(crs) -> str`: `pyproj` `to_string()`; `ValueError` on an
-    unparsable, geographic or non-metre CRS.
+  - `grid.normalize_grid_crs(crs) -> str`: `EPSG:<code>`; `ValueError` on an unparsable,
+    geographic, non-metre or non-EPSG CRS.
   - `tile_aoi_to_cells`, `cells_from_aoi`, `build_cells`, `build_grid`, `build_cube_dataframe*`
     take a required keyword `crs`. `build_grid` passes it to the cells as given (callers
     normalize).
@@ -215,6 +215,10 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
 - 2026-11-30 (stage 02 review): the GEE prompt also fires above 31 window-end days
   (`GEE_DAY_WARNING_THRESHOLD`): 25 Fortress cells over a year is ~9,000 cubes and passed the
   cell-only guard. One prompt for either limit.
+- 2026-12-01 (stage 02 review): `normalize_grid_crs` returns `EPSG:<code>` and rejects a CRS
+  without one: `to_string()` kept PROJ strings and ESRI codes, which reached the CSV, the GEE
+  filenames and `ee.Projection` (EPSG or WKT only). The grid expects UTM or similar; the user
+  picks a sane CRS, so there is no distortion check (EPSG:3857 passes, documented).
 - 2026-11-30: Stage 01 done (TASK-001..003).
   - `check_cube_crs` reads the GeoTIFF header, not the filename: a Fortress cube named
     `..._EPSG:32611.tif` but labelled 32612 was caught. Median 1.08 ms per cube.

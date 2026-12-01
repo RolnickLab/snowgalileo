@@ -14,8 +14,9 @@
 
 ### Functional Requirements
 
-- [x] FR-1: `grid.normalize_grid_crs(crs: str) -> str` returns `pyproj.CRS.from_user_input(crs).to_string()`
-  and raises `ValueError` unless the CRS parses, is projected and its first axis unit is `metre`.
+- [x] FR-1: `grid.normalize_grid_crs(crs: str) -> str` returns `EPSG:<pyproj CRS.to_epsg()>`
+  and raises `ValueError` unless the CRS parses, is projected, its first axis unit is `metre`
+  and it has an EPSG code.
 - [x] FR-2: `tile_aoi_to_cells(aoi, *, crs, inset_m=0.0)` reprojects the AOI to `crs` and tiles
   there; it raises `ValueError` for a CRS `normalize_grid_crs` rejects.
 - [x] FR-3: `cells_from_aoi`, `build_cells`, `build_grid`, `_cell_to_gridcell`,
@@ -52,8 +53,8 @@
 - Stage 01 delivered: writers and cube checks read `cell.crs`; `DailyMosaicWriter.crs` comes from
   the cells; `check_cube_crs` in `inference/prebuilt.py`.
 - `export_from_csv_utm_native` (GEE) already reads `crs` per CSV row; unchanged.
-- `pyproj.CRS("EPSG:32611").to_string() == "EPSG:32611"`, so normalizing does not change the
-  32611 spelling.
+- `normalize_grid_crs("EPSG:32611") == "EPSG:32611"`, so normalizing does not change the 32611
+  spelling.
 - Hybrid validation uses the Fortress basin only (main checkout:
   `data/fortress_mountain_basin_aoi.geojson`, `configs/fortress_basin/cube_cells_2025-04.csv`,
   `data/fortress_mountain_basin_2025-04/`). Bow Valley data is used for local geometry only.

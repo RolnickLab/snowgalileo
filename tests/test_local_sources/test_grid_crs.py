@@ -39,8 +39,13 @@ def test_normalize_grid_crs_upper_cases_epsg() -> None:
     assert normalize_grid_crs("epsg:32612") == "EPSG:32612"
 
 
-@pytest.mark.parametrize("crs", ["EPSG:4326", "EPSG:2263", "EPSG:9999999"])
-def test_normalize_grid_crs_rejects_invalid_geographic_and_feet(crs: str) -> None:
+def test_normalize_grid_crs_maps_a_proj_string_to_its_epsg_code() -> None:
+    """One spelling per CRS: the cube CSV, GEE filenames and ee.Projection all get EPSG."""
+    assert normalize_grid_crs("+proj=utm +zone=11 +datum=WGS84 +units=m") == "EPSG:32611"
+
+
+@pytest.mark.parametrize("crs", ["EPSG:4326", "EPSG:2263", "EPSG:9999999", "ESRI:102001"])
+def test_normalize_grid_crs_rejects_invalid_geographic_feet_and_non_epsg(crs: str) -> None:
     with pytest.raises(ValueError, match=crs):
         normalize_grid_crs(crs)
 

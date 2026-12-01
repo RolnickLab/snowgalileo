@@ -48,7 +48,8 @@ Valley AOI); local pipeline work stays light; Bow Valley geometry output is unch
   every call site; a default would be a silent fallback to 32611 (Explicit Over Implicit).
 - **Validation and normalization in one function, `normalize_grid_crs`.** Rejects unless
   `CRS.is_projected` and `axis_info[0].unit_name == "metre"` (a feet CRS would tile 1000-ft
-  cells), and returns `CRS.to_string()`. Entry points call it and pass the result down, so the
+  cells) or the CRS has no EPSG code, and returns `EPSG:<code>` (GEE's `ee.Projection` takes
+  EPSG codes). Entry points call it and pass the result down, so the
   cube CSV, the GEE filenames and `GridCell.crs` share one spelling. `tile_aoi_to_cells` also
   calls it, because a non-metre CRS is its own bug (1000-unit cells).
 - **Hybrid filename join key stays the raw CSV `crs`.** `infer_aoi_cubes._gee_cube_name` keeps
@@ -86,9 +87,9 @@ Valley AOI); local pipeline work stays light; Bow Valley geometry output is unch
 
 **Known Risks**
 
-- `CRS.to_string()` of a WKT-only input may return WKT, not `EPSG:xxxx`, which would then appear
-  in the CSV and the GEE filename. Mitigation: entry points take EPSG codes in practice; the
-  byte-identical Fortress CSV proves the 32611 spelling is unchanged.
+- A CRS without an EPSG code (PROJ string with no EPSG match, ESRI code, custom WKT) is
+  rejected. Accepted: the grid expects UTM or similar, which all have EPSG codes; a PROJ string
+  for one maps to its code (`+proj=utm +zone=11 ...` → `EPSG:32611`).
 - A cube CSV written before this stage carries `EPSG:32611`, which normalizes to itself: old
   Fortress CSVs and cubes keep working.
 - `--cell-crs` becomes required in `build_aoi_cubes_gee_url.py`: existing commands must add it.

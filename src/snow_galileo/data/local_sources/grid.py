@@ -140,11 +140,12 @@ def normalize_grid_crs(crs: str) -> str:
         crs: Any ``pyproj`` user input, e.g. ``"epsg:32612"``.
 
     Returns:
-        ``pyproj`` ``to_string()`` of the CRS, e.g. ``"EPSG:32612"``.
+        The CRS as ``EPSG:<code>``, e.g. ``"EPSG:32612"``. The spelling ends up in the cube
+        CSV, the GEE cube filenames and ``ee.Projection``, which takes EPSG codes.
 
     Raises:
-        ValueError: If the CRS cannot be parsed, is not projected, or its first axis is not in
-            metres.
+        ValueError: If the CRS cannot be parsed, is not projected, its first axis is not in
+            metres, or it has no EPSG code.
     """
     try:
         parsed = CRS.from_user_input(crs)
@@ -155,7 +156,10 @@ def normalize_grid_crs(crs: str) -> str:
     unit = parsed.axis_info[0].unit_name
     if unit != _GRID_UNIT:
         raise ValueError(f"Grid CRS {crs} must use {_GRID_UNIT}s; its first axis is in {unit}.")
-    normalized = parsed.to_string()
+    epsg_code = parsed.to_epsg()
+    if epsg_code is None:
+        raise ValueError(f"Grid CRS {crs} has no EPSG code; pass one, e.g. EPSG:32611.")
+    normalized = f"EPSG:{epsg_code}"
     return normalized
 
 
