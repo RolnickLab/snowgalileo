@@ -97,22 +97,22 @@ Valley AOI); local pipeline work stays light; Bow Valley geometry output is unch
 
 ## 4. 📋 Granular Implementation Steps
 
-1. **Write the tracer test**: zone-12 AOI through the build dry-run and `infer_aoi_cubes` grid
-   helpers; assert `crs` column and `GridCell.crs` (Red).
-2. **Add `normalize_grid_crs`** with its unit tests.
-3. **Thread `crs` through `grid.py`**: `tile_aoi_to_cells`, `cells_from_aoi`, `build_cells`,
+Ordered so every commit leaves the suite green: the tracer needs the hybrid scripts, so it is
+written (Red) at the start of the hybrid slice, step 4.
+
+1. **Add `normalize_grid_crs`** with its unit tests (TASK-004).
+2. **Thread `crs` through `grid.py`**: `tile_aoi_to_cells`, `cells_from_aoi`, `build_cells`,
    `build_grid` (mode A guard), `_cell_to_gridcell`, `build_cube_dataframe*`; rename
-   `GRID_MATH_CRS` to `MODE_A_CRS` on the mode-A path.
-4. **Make `crs` required in `GridCell.from_utm_bounds`** and delete `CELL_TARGET_CRS`; fix every
-   call site mypy reports (tests included).
-5. **Wire the hybrid scripts**: `--cell-crs` in `build_aoi_cubes_gee_url.py`;
-   `_load_cube_csv` / `_build_grid` in `infer_aoi_cubes.py` (tracer green).
-6. **Wire the local scripts**: `03`/`04` pass `cube.cell_crs` to `build_grid`.
-7. **Fix docstrings that state EPSG:32611 as fact** on touched code and the hybrid path:
-   `grid.py`, `base.py`, `settings.py` (`cell_crs`), `_scene_ops.py`, `_loader_bridge.py`,
-   `viewer/outputs.py`, `viewer/renderers.py`, both hybrid scripts.
-8. **Run the regression gate**: suite, `make mypy`, Fortress CSV byte check, Fortress inference
-   day, Bow Valley geometry check.
+   `GRID_MATH_CRS` to `MODE_A_CRS` on the mode-A path; update grid tests (TASK-004).
+3. **Wire the local scripts**: `03`/`04` pass `cube.cell_crs` to `build_grid`; Bow Valley geometry
+   regression (TASK-004).
+4. **Write the tracer test, then wire the hybrid scripts**: `--cell-crs` in
+   `build_aoi_cubes_gee_url.py`; `_load_cube_csv` / `_build_grid` in `infer_aoi_cubes.py`;
+   Fortress regressions (TASK-005).
+5. **Make `crs` required in `GridCell.from_utm_bounds`** and delete `CELL_TARGET_CRS`; fix every
+   call site mypy reports, tests included (TASK-006).
+6. **Fix docstrings that state EPSG:32611 as fact** (FR-9) (TASK-006).
+7. **Run the regression gate**: suite, `make mypy`, AC-7 grep (TASK-006).
 
 ## 5. ⏭️ Next Step
 

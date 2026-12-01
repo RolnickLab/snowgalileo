@@ -104,12 +104,13 @@
 
 Tests in a new `tests/test_local_sources/test_grid_crs.py` (stage 02), in DESIGN §4 order:
 
-1. Tracer (AC-1): Red before steps 3-5.
-2. `normalize_grid_crs` (AC-2).
-3. Tiling in two CRSs and the geographic reject (AC-3); mode A guard (AC-4).
-4. Mixed cube CSV (AC-5); missing `--cell-crs` (AC-6).
-5. Existing tests updated with explicit `crs="EPSG:32611"` (part of steps 3-4).
-6. Gate commands:
+1. `normalize_grid_crs` (AC-2); tiling in two CRSs and the geographic reject (AC-3); mode A
+   guard (AC-4). Existing grid tests pass `crs="EPSG:32611"` (TASK-004).
+2. Tracer (AC-1), Red before the hybrid wiring; mixed cube CSV (AC-5); missing `--cell-crs`
+   (AC-6) (TASK-005).
+3. Required `crs` in `GridCell.from_utm_bounds`: every remaining test call site passes it
+   (TASK-006).
+4. Gate commands:
 
 ```bash
 uv run pytest tests/test_local_sources/test_grid_crs.py -v      # AC-1..AC-6
@@ -118,8 +119,8 @@ uv run pytest                                                   # AC-11
 make mypy                                                       # AC-11
 ```
 
-7. AC-8: dry-run on the Fortress AOI into the scratchpad, then `cmp` against the committed CSV.
-8. AC-9 and AC-10: scratchpad scripts run once in a worktree at `de928fe6` and once on the branch.
+5. AC-8: dry-run on the Fortress AOI into the scratchpad, then `cmp` against the committed CSV.
+6. AC-9 and AC-10: scratchpad scripts run once in a worktree at `de928fe6` and once on the branch.
    AC-9 compares the two COGs (CRS, transform, `np.array_equal` on the band). AC-10 writes the
    mode A CSV and a text dump of the mode B grid, then `cmp`s both. The scripts pass `crs` only
    when the function signature has it (`inspect.signature`), so one script runs on both commits.
