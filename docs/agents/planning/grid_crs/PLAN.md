@@ -145,6 +145,8 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
   - Cube-cache grid fingerprint: `CubeCache` keys by positional `cell_id`, so two grids sharing
     one cache root serve each other's arrays. Until fixed, use one `processing_root` per region.
     Changing the stamp format clears every existing cache once.
+  - Rename `GridCell.from_utm_bounds` to `from_bounds` (it takes any grid CRS; 21 call sites),
+    and the `to_utm`/`aoi_utm` locals in `grid.tile_aoi_to_cells`.
 - Stage 04 (s1-native-crs): SNAP terrain-corrects each granule into its own UTM zone; the
   S1 adapter reprojects to `cell.crs`.
   - Today a SNAP tif in another CRS is still read correctly (`cell_window` and
