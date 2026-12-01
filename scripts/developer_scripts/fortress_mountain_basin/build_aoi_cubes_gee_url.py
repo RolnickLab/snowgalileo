@@ -77,6 +77,10 @@ _DEFAULT_GEOJSON_CRS: str = "EPSG:4326"
 #: it on thousands of cubes.
 GEE_CELL_WARNING_THRESHOLD: int = 100
 
+#: Day count above which the export asks for confirmation: one full month. Even a small AOI
+#: spends the GEE quota quickly over a long date range (25 cells x 365 days = 9125 cubes).
+GEE_DAY_WARNING_THRESHOLD: int = 31
+
 
 def _load_aoi_geographic(aoi_path: Path) -> Polygon:
     """Load the AOI as a lon/lat (:data:`GEOGRAPHIC_CRS`) polygon, honouring its CRS.
@@ -217,11 +221,14 @@ def main(
         )
         return
 
-    if len(list_of_cells) > GEE_CELL_WARNING_THRESHOLD:
+    too_many_cells = len(list_of_cells) > GEE_CELL_WARNING_THRESHOLD
+    too_many_days = len(date_list) > GEE_DAY_WARNING_THRESHOLD
+    if too_many_cells or too_many_days:
         typer.echo(
-            f"WARNING: the AOI tiles to {len(list_of_cells)} cells (threshold "
-            f"{GEE_CELL_WARNING_THRESHOLD}), {len(frame)} cubes over {len(date_list)} days. "
-            "GEE usage is limited; check this size against the GEE quota."
+            f"WARNING: {len(frame)} cubes: {len(list_of_cells)} cells (threshold "
+            f"{GEE_CELL_WARNING_THRESHOLD}) over {len(date_list)} days (threshold "
+            f"{GEE_DAY_WARNING_THRESHOLD}). GEE usage is limited; check this size against "
+            "the GEE quota."
         )
         typer.confirm("Export these cubes from GEE?", abort=True)
 

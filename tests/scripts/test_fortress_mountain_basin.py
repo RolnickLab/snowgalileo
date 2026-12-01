@@ -61,6 +61,7 @@ def _run_build(
     aoi: Path,
     out_csv: Path,
     cell_crs: str | None = "EPSG:32611",
+    end_date: str = "2025-04-01",
     extra: list[str] | None = None,
     user_input: str = "",
 ) -> tuple[int, str]:
@@ -70,7 +71,7 @@ def _run_build(
         "--start-date",
         "2025-04-01",
         "--end-date",
-        "2025-04-01",
+        end_date,
         "--out-csv",
         str(out_csv),
     ]
@@ -160,6 +161,45 @@ def test_gee_guard_aborts_large_aoi_when_declined(
     assert str(n_cells) in output
     assert "GEE" in output
     exporter.assert_not_called()
+
+
+def test_gee_guard_aborts_long_date_range_when_declined(
+    build_script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A small AOI over more than a month still asks, and a 'no' stops before Earth Engine."""
+    aoi = _write_aoi(tmp_path / "aoi.geojson", _SMALL_AOI)
+    exporter = MagicMock()
+    monkeypatch.setattr(build_script, "EarthEngineExporterEval", exporter)
+
+    # 2025-04-01..2025-05-02 is 32 days, one over the threshold.
+    code, output = _run_build(
+        module=build_script,
+        aoi=aoi,
+        out_csv=tmp_path / "cubes.csv",
+        end_date="2025-05-02",
+        user_input="n\n",
+    )
+
+    assert code != 0
+    assert "32 days" in output
+    exporter.assert_not_called()
+
+
+def test_gee_guard_silent_for_one_month(
+    build_script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Exactly the threshold (31 days) on a small AOI exports without a prompt."""
+    aoi = _write_aoi(tmp_path / "aoi.geojson", _SMALL_AOI)
+    exporter = MagicMock()
+    monkeypatch.setattr(build_script, "EarthEngineExporterEval", exporter)
+
+    code, output = _run_build(
+        module=build_script, aoi=aoi, out_csv=tmp_path / "cubes.csv", end_date="2025-05-01"
+    )
+
+    assert code == 0
+    assert "GEE" not in output
+    exporter.assert_called_once()
 
 
 def test_gee_guard_skipped_on_dry_run(

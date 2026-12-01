@@ -212,6 +212,9 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
   Valley AOI (limited GEE usage). Full Bow Valley runs are local-pipeline only, in plan phase 2.
 - 2026-11-30: GEE quota guard in stage 01: `build_aoi_cubes_gee_url.py` prompts above 100 cells
   (4x Fortress). Counts cells, not cubes; no `--yes` bypass.
+- 2026-11-30 (stage 02 review): the GEE prompt also fires above 31 window-end days
+  (`GEE_DAY_WARNING_THRESHOLD`): 25 Fortress cells over a year is ~9,000 cubes and passed the
+  cell-only guard. One prompt for either limit.
 - 2026-11-30: Stage 01 done (TASK-001..003).
   - `check_cube_crs` reads the GeoTIFF header, not the filename: a Fortress cube named
     `..._EPSG:32611.tif` but labelled 32612 was caught. Median 1.08 ms per cube.
