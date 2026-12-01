@@ -61,7 +61,7 @@ def build_cube_dataframe_for_gee_utm(kept, *, crs: str, window_start=None, windo
 
 ## 3. Subtasks
 
-- [ ] 1. Write tests (Red) in `test_grid_crs.py`:
+- [x] 1. Write tests (Red) in `test_grid_crs.py`:
   - `normalize_grid_crs("epsg:32612") == "EPSG:32612"`; `EPSG:4326` and `EPSG:2263` raise.
   - one lon/lat AOI near (-114.0, 51.0) tiled with `crs="EPSG:32611"` and `"EPSG:32612"`:
     every cell's `min_x`, `min_y` is a multiple of 1000, and the two lists differ;
@@ -69,18 +69,18 @@ def build_cube_dataframe_for_gee_utm(kept, *, crs: str, window_start=None, windo
   - `build_cube_dataframe(cells, crs="EPSG:32612", days=[...])["crs"]` is all `EPSG:32612`.
   - `build_grid(mode="B", crs="EPSG:32612", aoi_path=...)`: every `GridCell.crs == "EPSG:32612"`.
   - `build_grid(mode="A", crs="EPSG:32612", cube_cells_csv=...)` raises.
-- [ ] 2. Implement `normalize_grid_crs` (`pyproj.CRS.from_user_input`; reject unless
+- [x] 2. Implement `normalize_grid_crs` (`pyproj.CRS.from_user_input`; reject unless
   `is_projected` and `axis_info[0].unit_name == "metre"`; return `to_string()`).
-- [ ] 3. Thread `crs` per the signatures above. `tile_aoi_to_cells` calls `normalize_grid_crs`
+- [x] 3. Thread `crs` per the signatures above. `tile_aoi_to_cells` calls `normalize_grid_crs`
   (raise path) and reprojects to `crs`. `build_cells`/`build_grid` raise if `mode == "A"` and
   `crs != MODE_A_CRS`. `generate` passes `crs=MODE_A_CRS`. Rename `GRID_MATH_CRS` to `MODE_A_CRS`
   on the mode-A path.
-- [ ] 4. Update callers: `03`/`04` pass `crs=<settings>.cell_crs`; `build_aoi_cubes_gee_url.py`
+- [x] 4. Update callers: `03`/`04` pass `crs=<settings>.cell_crs`; `build_aoi_cubes_gee_url.py`
   passes `crs="EPSG:32611"` (temporary, TASK-005 replaces it); existing tests pass
   `crs="EPSG:32611"` (or `MODE_A_CRS` for mode A).
-- [ ] 5. Update `grid.py` docstrings touched here: mode B tiles in the given CRS; mode A is
+- [x] 5. Update `grid.py` docstrings touched here: mode B tiles in the given CRS; mode A is
   32611-only (plan phase 2).
-- [ ] 6. Run AC-10 (Section 6). Refactor on green.
+- [x] 6. Run AC-10 (Section 6). Refactor on green.
 
 ## 4. Requirements & Constraints
 
@@ -92,10 +92,10 @@ def build_cube_dataframe_for_gee_utm(kept, *, crs: str, window_start=None, windo
 
 ## 5. Acceptance Criteria
 
-- [ ] AC-2, AC-3, AC-4: the `test_grid_crs.py` tests above pass.
-- [ ] AC-10: mode A cube CSV byte-identical and mode B `GridCell` dump identical at `de928fe6`
+- [x] AC-2, AC-3, AC-4: the `test_grid_crs.py` tests above pass.
+- [x] AC-10: mode A cube CSV byte-identical and mode B `GridCell` dump identical at `de928fe6`
   and on the branch.
-- [ ] AC-11: full suite passes; `make mypy` clean; ruff check/format clean on touched files.
+- [x] AC-11: full suite passes; `make mypy` clean; ruff check/format clean on touched files.
 
 ## 6. Testing & Validation
 
@@ -118,6 +118,14 @@ git worktree remove --force "$SCRATCH/base02"
 `00` default window; mode B = `build_grid(mode="B", aoi_path=<same AOI>, mode_b_inset_m=5000)`,
 one line per cell (`cell_id`, bounds, `transform`, `crs`, `shape`). Passes `crs="EPSG:32611"`
 only when `inspect.signature(build_grid)` has it.
+
+## Deviations
+
+- `build_grid` passes `crs` to the cells as given (no normalization): entry points normalize
+  (FR-6/FR-7); `tile_aoi_to_cells` validates it. `CubeSettings.cell_crs` is already `EPSG:32611`.
+- Mode B tests in `test_grid.py` pass the file's `TARGET_CRS`; mode A tests pass `MODE_A_CRS`.
+- AC-10 result: mode A CSV (18,232 rows) and mode B grid (21,985 cells) identical at `de928fe6`
+  and on the branch. Suite: 361 passed, 25 skipped.
 
 ## 7. Completion Protocol
 

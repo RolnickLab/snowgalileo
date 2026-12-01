@@ -275,6 +275,7 @@ def main(
 
     grid = build_grid(
         mode=cube.mode,
+        crs=cube.cell_crs,
         cube_cells_csv=cube.cube_cells_csv,
         aoi_path=cube.aoi_path,
         mode_b_inset_m=cube.mode_b_inset_m,

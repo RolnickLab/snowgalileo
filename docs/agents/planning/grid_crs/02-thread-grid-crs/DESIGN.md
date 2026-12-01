@@ -100,11 +100,11 @@ Valley AOI); local pipeline work stays light; Bow Valley geometry output is unch
 Ordered so every commit leaves the suite green: the tracer needs the hybrid scripts, so it is
 written (Red) at the start of the hybrid slice, step 4.
 
-1. **Add `normalize_grid_crs`** with its unit tests (TASK-004).
-2. **Thread `crs` through `grid.py`**: `tile_aoi_to_cells`, `cells_from_aoi`, `build_cells`,
+1. ✅ **Add `normalize_grid_crs`** with its unit tests (TASK-004).
+2. ✅ **Thread `crs` through `grid.py`**: `tile_aoi_to_cells`, `cells_from_aoi`, `build_cells`,
    `build_grid` (mode A guard), `_cell_to_gridcell`, `build_cube_dataframe*`; rename
    `GRID_MATH_CRS` to `MODE_A_CRS` on the mode-A path; update grid tests (TASK-004).
-3. **Wire the local scripts**: `03`/`04` pass `cube.cell_crs` to `build_grid`; Bow Valley geometry
+3. ✅ **Wire the local scripts**: `03`/`04` pass `cube.cell_crs` to `build_grid`; Bow Valley geometry
    regression (TASK-004).
 4. **Write the tracer test, then wire the hybrid scripts**: `--cell-crs` in
    `build_aoi_cubes_gee_url.py`; `_load_cube_csv` / `_build_grid` in `infer_aoi_cubes.py`;

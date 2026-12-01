@@ -99,6 +99,7 @@ def export(
 
     grid = build_grid(
         mode=settings.mode,
+        crs=settings.cell_crs,
         cube_cells_csv=settings.cube_cells_csv,
         aoi_path=settings.aoi_path,
         mode_b_inset_m=settings.mode_b_inset_m,

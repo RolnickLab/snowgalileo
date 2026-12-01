@@ -200,7 +200,7 @@ def test_gee_guard_aborts_large_aoi_when_declined(
 ) -> None:
     """Above the threshold, a 'no' stops the run before Earth Engine is touched."""
     aoi = _write_aoi(tmp_path / "aoi.geojson", _LARGE_AOI)
-    n_cells = len(tile_aoi_to_cells(box(*_LARGE_AOI)))
+    n_cells = len(tile_aoi_to_cells(box(*_LARGE_AOI), crs="EPSG:32611"))
     assert n_cells > build_script.GEE_CELL_WARNING_THRESHOLD
     exporter = MagicMock()
     monkeypatch.setattr(build_script, "EarthEngineExporterEval", exporter)
@@ -237,7 +237,10 @@ def test_gee_guard_silent_for_small_aoi(
 ) -> None:
     """A Fortress-sized AOI exports without a prompt."""
     aoi = _write_aoi(tmp_path / "aoi.geojson", _SMALL_AOI)
-    assert len(tile_aoi_to_cells(box(*_SMALL_AOI))) <= build_script.GEE_CELL_WARNING_THRESHOLD
+    assert (
+        len(tile_aoi_to_cells(box(*_SMALL_AOI), crs="EPSG:32611"))
+        <= build_script.GEE_CELL_WARNING_THRESHOLD
+    )
     exporter = MagicMock()
     monkeypatch.setattr(build_script, "EarthEngineExporterEval", exporter)
 

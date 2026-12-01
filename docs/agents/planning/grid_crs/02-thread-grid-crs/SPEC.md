@@ -14,15 +14,15 @@
 
 ### Functional Requirements
 
-- [ ] FR-1: `grid.normalize_grid_crs(crs: str) -> str` returns `pyproj.CRS.from_user_input(crs).to_string()`
+- [x] FR-1: `grid.normalize_grid_crs(crs: str) -> str` returns `pyproj.CRS.from_user_input(crs).to_string()`
   and raises `ValueError` unless the CRS is projected and its first axis unit is `metre`.
-- [ ] FR-2: `tile_aoi_to_cells(aoi, *, crs, inset_m=0.0)` reprojects the AOI to `crs` and tiles
+- [x] FR-2: `tile_aoi_to_cells(aoi, *, crs, inset_m=0.0)` reprojects the AOI to `crs` and tiles
   there; it raises `ValueError` for a CRS `normalize_grid_crs` rejects.
-- [ ] FR-3: `cells_from_aoi`, `build_cells`, `build_grid`, `_cell_to_gridcell`,
+- [x] FR-3: `cells_from_aoi`, `build_cells`, `build_grid`, `_cell_to_gridcell`,
   `build_cube_dataframe` and `build_cube_dataframe_for_gee_utm` take a required keyword `crs`;
   the cube CSV `crs` column and every `GridCell.crs` equal it; the GEE CSV centre is reprojected
   from it.
-- [ ] FR-4: `GRID_MATH_CRS` is renamed `MODE_A_CRS = "EPSG:32611"` and used only on the mode A
+- [x] FR-4: `GRID_MATH_CRS` is renamed `MODE_A_CRS = "EPSG:32611"` and used only on the mode A
   path (`load_cells`, `_make_transformer`, `generate`). `build_cells` and `build_grid` raise
   `ValueError` when `mode == "A"` and `crs` is not `MODE_A_CRS`.
 - [ ] FR-5: `base.CELL_TARGET_CRS` is deleted; `GridCell.from_utm_bounds` takes `crs` with no
@@ -33,7 +33,7 @@
   CSV with more than one `crs` value, and `crs` is the normalized single value.
   `_build_grid(frame, *, crs)` builds every `GridCell` with it. `_gee_cube_name` keeps the row's
   raw `crs` string (the join key with the GEE filename).
-- [ ] FR-8: `03_export_bow_valley_cube.py` and `04_infer_bow_valley_daily_fsc.py` call
+- [x] FR-8: `03_export_bow_valley_cube.py` and `04_infer_bow_valley_daily_fsc.py` call
   `build_grid(..., crs=cube.cell_crs)`. `CubeSettings.cell_crs` keeps its `EPSG:32611` default.
 - [ ] FR-9: docstrings and comments stop stating EPSG:32611 / UTM 11N as fact in `grid.py`,
   `base.py`, `settings.py` (`cell_crs`), `_scene_ops.py`, `_loader_bridge.py`,
@@ -64,12 +64,12 @@
 - [ ] AC-1 (tracer): Given a lon/lat AOI in UTM zone 12, when `build_aoi_cubes_gee_url.py --cell-crs epsg:32612 --dry-run` runs, then every CSV `crs` value is `EPSG:32612`; and when
   `infer_aoi_cubes._load_cube_csv` + `_build_grid` read that CSV, then every `GridCell.crs` is
   `EPSG:32612` and the cell bounds equal the CSV bounds.
-- [ ] AC-2: `normalize_grid_crs("epsg:32612") == "EPSG:32612"`; `EPSG:4326` and `EPSG:2263` (US
+- [x] AC-2: `normalize_grid_crs("epsg:32612") == "EPSG:32612"`; `EPSG:4326` and `EPSG:2263` (US
   feet) raise `ValueError`.
-- [ ] AC-3: Given one AOI, when tiled with `crs="EPSG:32611"` and `crs="EPSG:32612"`, then each
+- [x] AC-3: Given one AOI, when tiled with `crs="EPSG:32611"` and `crs="EPSG:32612"`, then each
   lattice is snapped to 1000 m in its own CRS and the two cell lists differ; `crs="EPSG:4326"`
   raises `ValueError`.
-- [ ] AC-4: `build_grid(mode="A", crs="EPSG:32612", cube_cells_csv=...)` raises `ValueError`.
+- [x] AC-4: `build_grid(mode="A", crs="EPSG:32612", cube_cells_csv=...)` raises `ValueError`.
 - [ ] AC-5: `_load_cube_csv` on a CSV holding `EPSG:32611` and `EPSG:32612` rows raises
   `ValueError` naming both.
 - [ ] AC-6: `build_aoi_cubes_gee_url.py` without `--cell-crs` exits non-zero (missing option).
@@ -79,7 +79,7 @@
 - [ ] AC-9 (hybrid regression): `infer_aoi_cubes.py --limit-days 1 --device cpu` on the Fortress
   April 2025 cubes writes a COG whose CRS, transform and pixel array equal the same run at
   `de928fe6`.
-- [ ] AC-10 (local regression, geometry only): at `de928fe6` and after the change, the mode A cube
+- [x] AC-10 (local regression, geometry only): at `de928fe6` and after the change, the mode A cube
   CSV from `generate` (Bow Valley `cube_cells.csv` + AOI) is byte-identical, and the mode B
   `build_grid` (Bow Valley AOI, inset 5000 m) gives equal `GridCell` lists (id, bounds,
   transform, crs, shape).

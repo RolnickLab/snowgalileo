@@ -18,7 +18,7 @@ import pytest
 from snow_galileo.data.local_sources.grid import (
     CUBE_CSV_COLUMNS,
     GEE_UTM_CSV_COLUMNS,
-    GRID_MATH_CRS,
+    MODE_A_CRS,
     _filter_cells,
     build_cube_dataframe,
     build_cube_dataframe_for_gee_utm,
@@ -62,7 +62,10 @@ def kept_cells():
 def test_schema_is_canonical(kept_cells):
     """CSV has exactly the canonical 8 columns in order (SPEC AC-11b)."""
     df = build_cube_dataframe(
-        kept=kept_cells, window_start=DEFAULT_WINDOW_START, window_end=DEFAULT_WINDOW_END
+        kept=kept_cells,
+        crs=MODE_A_CRS,
+        window_start=DEFAULT_WINDOW_START,
+        window_end=DEFAULT_WINDOW_END,
     )
     assert list(df.columns) == CUBE_CSV_COLUMNS
 
@@ -70,7 +73,10 @@ def test_schema_is_canonical(kept_cells):
 def test_row_count_is_full_cross_product(kept_cells):
     """Row count == kept cells × window days (SPEC AC-11b)."""
     df = build_cube_dataframe(
-        kept=kept_cells, window_start=DEFAULT_WINDOW_START, window_end=DEFAULT_WINDOW_END
+        kept=kept_cells,
+        crs=MODE_A_CRS,
+        window_start=DEFAULT_WINDOW_START,
+        window_end=DEFAULT_WINDOW_END,
     )
     assert len(df) == EXPECTED_CENTRE_IN * DEFAULT_WINDOW_DAYS == 18232
 
@@ -78,15 +84,21 @@ def test_row_count_is_full_cross_product(kept_cells):
 def test_crs_column_is_utm11n(kept_cells):
     """Every row carries crs == EPSG:32611 (SPEC AC-11b)."""
     df = build_cube_dataframe(
-        kept=kept_cells, window_start=DEFAULT_WINDOW_START, window_end=DEFAULT_WINDOW_END
+        kept=kept_cells,
+        crs=MODE_A_CRS,
+        window_start=DEFAULT_WINDOW_START,
+        window_end=DEFAULT_WINDOW_END,
     )
-    assert (df["crs"] == GRID_MATH_CRS).all()
+    assert (df["crs"] == MODE_A_CRS).all()
 
 
 def test_dates_span_full_window(kept_cells):
     """`date` covers every day in the window, each appearing for every cell."""
     df = build_cube_dataframe(
-        kept=kept_cells, window_start=DEFAULT_WINDOW_START, window_end=DEFAULT_WINDOW_END
+        kept=kept_cells,
+        crs=MODE_A_CRS,
+        window_start=DEFAULT_WINDOW_START,
+        window_end=DEFAULT_WINDOW_END,
     )
     unique_dates = sorted(df["date"].unique())
     assert len(unique_dates) == DEFAULT_WINDOW_DAYS
@@ -100,7 +112,7 @@ def test_dates_span_full_window(kept_cells):
 def test_no_dates_rejected(kept_cells):
     """Neither `days` nor a full window raises instead of returning an empty frame."""
     with pytest.raises(ValueError, match="No dates"):
-        build_cube_dataframe(kept=kept_cells, window_start=DEFAULT_WINDOW_START)
+        build_cube_dataframe(kept=kept_cells, crs=MODE_A_CRS, window_start=DEFAULT_WINDOW_START)
 
 
 def test_days_override_window(kept_cells):
@@ -108,6 +120,7 @@ def test_days_override_window(kept_cells):
     days = [date(2025, 4, 10), date(2025, 4, 20)]
     df = build_cube_dataframe(
         kept=kept_cells,
+        crs=MODE_A_CRS,
         window_start=DEFAULT_WINDOW_START,
         window_end=DEFAULT_WINDOW_END,
         days=days,
@@ -119,7 +132,10 @@ def test_days_override_window(kept_cells):
 def test_gee_utm_schema_is_reader_dialect(kept_cells):
     """The GEE-UTM adapter emits exactly the reader's dialect columns, in order."""
     df = build_cube_dataframe_for_gee_utm(
-        kept=kept_cells, window_start=DEFAULT_WINDOW_START, window_end=DEFAULT_WINDOW_END
+        kept=kept_cells,
+        crs=MODE_A_CRS,
+        window_start=DEFAULT_WINDOW_START,
+        window_end=DEFAULT_WINDOW_END,
     )
     assert list(df.columns) == GEE_UTM_CSV_COLUMNS
 
@@ -132,7 +148,10 @@ def test_canonical_csv_lacks_reader_centre_columns(kept_cells):
     silently renaming build_cube_dataframe's columns back.
     """
     df = build_cube_dataframe(
-        kept=kept_cells, window_start=DEFAULT_WINDOW_START, window_end=DEFAULT_WINDOW_END
+        kept=kept_cells,
+        crs=MODE_A_CRS,
+        window_start=DEFAULT_WINDOW_START,
+        window_end=DEFAULT_WINDOW_END,
     )
     assert "center_lat" not in df.columns
     assert "center_lon" not in df.columns
@@ -142,7 +161,10 @@ def test_canonical_csv_lacks_reader_centre_columns(kept_cells):
 def test_gee_exporter_column_contract(kept_cells):
     """The GEE-UTM CSV satisfies export_from_csv_utm's column reads (SPEC AC-11b)."""
     df = build_cube_dataframe_for_gee_utm(
-        kept=kept_cells, window_start=DEFAULT_WINDOW_START, window_end=DEFAULT_WINDOW_END
+        kept=kept_cells,
+        crs=MODE_A_CRS,
+        window_start=DEFAULT_WINDOW_START,
+        window_end=DEFAULT_WINDOW_END,
     )
     assert GEE_REQUIRED_COLUMNS.issubset(set(df.columns))
     # date parses as YYYYMMDD (the exporter does strptime(str(date), "%Y%m%d")).
@@ -159,7 +181,10 @@ def test_gee_utm_centre_is_true_degrees(kept_cells):
     range (never the ~5.6e6 / ~6e5 metre magnitudes of the UTM bounds).
     """
     df = build_cube_dataframe_for_gee_utm(
-        kept=kept_cells, window_start=DEFAULT_WINDOW_START, window_end=DEFAULT_WINDOW_END
+        kept=kept_cells,
+        crs=MODE_A_CRS,
+        window_start=DEFAULT_WINDOW_START,
+        window_end=DEFAULT_WINDOW_END,
     )
     assert df["center_lat"].between(49.0, 53.0).all()
     assert df["center_lon"].between(-117.0, -113.0).all()
@@ -175,7 +200,10 @@ def test_filename_matches_gee_pattern(kept_cells):
     the ``PR`` branch of ``LandsatEvalDataset`` (month at parts[1][4:6]).
     """
     df = build_cube_dataframe(
-        kept=kept_cells, window_start=DEFAULT_WINDOW_START, window_end=DEFAULT_WINDOW_END
+        kept=kept_cells,
+        crs=MODE_A_CRS,
+        window_start=DEFAULT_WINDOW_START,
+        window_end=DEFAULT_WINDOW_END,
     ).iloc[0]
     filename = f"PR_{df['date']}_{df['center_x']:.16f}_{df['center_y']:.16f}.tif"
     parts = filename.split("_")

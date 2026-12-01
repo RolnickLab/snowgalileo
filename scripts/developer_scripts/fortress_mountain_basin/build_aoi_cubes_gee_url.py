@@ -179,12 +179,12 @@ def main(
         date_list = _read_date_file(days)
 
     # Tile the polygon, not the path: _load_aoi_geographic honours the declared CRS.
-    list_of_cells = tile_aoi_to_cells(aoi=_load_aoi_geographic(aoi))
+    list_of_cells = tile_aoi_to_cells(aoi=_load_aoi_geographic(aoi), crs="EPSG:32611")
 
     if not list_of_cells:
         raise typer.BadParameter(f"AOI {aoi} tiled to zero cells (check CRS).")
 
-    frame = build_cube_dataframe_for_gee_utm(list_of_cells, days=date_list)
+    frame = build_cube_dataframe_for_gee_utm(list_of_cells, crs="EPSG:32611", days=date_list)
 
     if limit is not None:
         frame = frame.head(limit)
