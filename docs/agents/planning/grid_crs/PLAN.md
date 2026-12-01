@@ -26,34 +26,34 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
 
 ### Plan phase 1
 
-- [ ] Hybrid: `build_aoi_cubes_gee_url.py` takes a required `--cell-crs`; mode B tiles in it and
+- [x] Hybrid: `build_aoi_cubes_gee_url.py` takes a required `--cell-crs`; mode B tiles in it and
   the cube CSV `crs` column carries it.
-- [ ] Hybrid: `infer_aoi_cubes.py` reads the single CRS from the cube CSV, rejects a CSV mixing
+- [x] Hybrid: `infer_aoi_cubes.py` reads the single CRS from the cube CSV, rejects a CSV mixing
   CRSs, and builds its grid and mosaic in that CRS: `_build_grid` passes it to
   `GridCell.from_utm_bounds`, and `DailyMosaicWriter` takes it from the cells (stage 01).
-- [ ] Mosaic and viewer: no code change in 02. Stage 01 already replaced the hardcoded
+- [x] Mosaic and viewer: no code change in 02. Stage 01 already replaced the hardcoded
   `crs=CELL_TARGET_CRS` in `mosaic.write_day` with the grid's `cell.crs`; the viewer reads each
   file's own CRS. Docstrings that state EPSG:32611 as fact on the hybrid path are corrected
   (`mosaic.py`, `viewer/outputs.py`, `viewer/renderers.py`, `_loader_bridge.py`).
-- [ ] A geographic or non-metre CRS is rejected at both hybrid entry points.
-- [ ] The CRS is normalized once at entry (`pyproj.CRS(x).to_string()`), so the CSV `crs`
+- [x] A geographic or non-metre CRS is rejected at both hybrid entry points.
+- [x] The CRS is normalized once at entry (`pyproj.CRS(x).to_string()`), so the CSV `crs`
   column, the GEE cube filenames and `GridCell.crs` all use one spelling.
-- [ ] `GRID_MATH_CRS` and `CELL_TARGET_CRS` are deleted. `GridCell.from_utm_bounds` takes `crs`
+- [x] `GRID_MATH_CRS` and `CELL_TARGET_CRS` are deleted. `GridCell.from_utm_bounds` takes `crs`
   as a required argument.
-- [ ] Exported cube tifs and daily mosaics carry `cell.crs`; the mosaic writer rejects a mixed-CRS
+- [x] Exported cube tifs and daily mosaics carry `cell.crs`; the mosaic writer rejects a mixed-CRS
   grid.
-- [ ] `infer_aoi_cubes.py` and 04 `--cubes-only` check each cube's CRS against `cell.crs` and fail
+- [x] `infer_aoi_cubes.py` and 04 `--cubes-only` check each cube's CRS against `cell.crs` and fail
   loudly on a mismatch.
-- [ ] Local pipeline, light wiring only:
+- [x] Local pipeline, light wiring only:
   - `03`/`04` pass `CubeSettings.cell_crs` (default stays `EPSG:32611`) to `build_grid`;
   - mode A raises unless the CRS is `EPSG:32611`, as `load_cells` does today.
-- [ ] `build_aoi_cubes_gee_url.py` warns and asks to confirm before any GEE call when the AOI
+- [x] `build_aoi_cubes_gee_url.py` warns and asks to confirm before any GEE call when the AOI
   tiles to more than 100 cells (4x the 25-cell Fortress basin).
-- [ ] Today's 32611 output is unchanged:
+- [x] Today's 32611 output is unchanged:
   - cube tifs and the mosaic keep the same CRS and transform, checked on Fortress cells;
   - local pipeline only, no GEE call: the Bow Valley mode A and mode B cube CSVs from
     `build_grid` / `build_cube_dataframe` are byte-identical and the `GridCell` lists are equal.
-- [ ] A test builds a mode B grid and a GEE cube CSV in a second CRS and asserts the CSV `crs`
+- [x] A test builds a mode B grid and a GEE cube CSV in a second CRS and asserts the CSV `crs`
   column and `GridCell.crs`.
 
 ### Plan phase 2
@@ -87,8 +87,8 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
 | #   | Slug              | Goal                                                                                                | Done when                                                                                                                                                                                                               | Depends on | Status |
 | --- | ----------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
 | 01  | output-crs-label  | Outputs write `cell.crs`; cube consumers check the CRS of cubes they read. Zero behaviour change.   | Exporter and mosaic write `cell.crs`. The mosaic writer rejects a mixed-CRS grid. `infer_aoi_cubes.py` and 04 `--cubes-only` fail loudly on a cube CRS mismatch. GEE size prompt above 100 cells. 32611 tifs unchanged. | -          | done   |
-| 02  | thread-grid-crs   | The hybrid scripts take the CRS as input; grid functions, `infer_aoi_cubes` grid and mosaic use it. | All plan phase 1 criteria pass                                                                                                                                                                                          | 01         | later  |
-| 03  | local-crs-wiring  | Local pipeline takes the CRS from config end to end.                                                | Mode A validates against `cell_crs`; `00 --cell-crs`; `cell_crs` required; cube cache carries a grid fingerprint                                                                                                        | 02         | later  |
+| 02  | thread-grid-crs   | The hybrid scripts take the CRS as input; grid functions, `infer_aoi_cubes` grid and mosaic use it. | All plan phase 1 criteria pass                                                                                                                                                                                          | 01         | done   |
+| 03  | local-crs-wiring  | Local pipeline takes the CRS from config end to end.                                                | Mode A validates against `cell_crs`; `00 --cell-crs`; `cell_crs` required; cube cache carries a grid fingerprint                                                                                                        | 02         | next   |
 | 04  | s1-native-crs     | SNAP terrain-corrects each granule into its own UTM zone.                                           | SNAP cache rebuilt; S1 adapter handles mixed-zone same-date granules; S1 parity vs GEE no worse than today                                                                                                              | 03         | later  |
 | 05  | adapter-crs-audit | No adapter assumes zone 11 (RESEARCH §4).                                                           | A local cube builds for a fixture cell outside zone 11                                                                                                                                                                  | 03         | later  |
 
@@ -112,6 +112,28 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
 - **Open:**
   - How the CRS reaches the grid functions (02 decides).
   - The cube CSV `crs` column (`build_cube_dataframe*`) belongs to 02.
+
+### 02 → 03
+
+- **02 provides:**
+  - `grid.normalize_grid_crs(crs) -> str`: `pyproj` `to_string()`; `ValueError` on an
+    unparsable, geographic or non-metre CRS.
+  - `tile_aoi_to_cells`, `cells_from_aoi`, `build_cells`, `build_grid`, `build_cube_dataframe*`
+    take a required keyword `crs`. `build_grid` passes it to the cells as given (callers
+    normalize).
+  - `grid.MODE_A_CRS = "EPSG:32611"`: `load_cells`, `_make_transformer`, `generate` use it;
+    `build_cells`/`build_grid` raise when mode A gets another `crs`.
+  - `GridCell.from_utm_bounds(..., crs)` with no default; `CELL_TARGET_CRS` and `GRID_MATH_CRS`
+    are gone.
+  - `03`/`04` call `build_grid(..., crs=<settings>.cell_crs)`; `CubeSettings.cell_crs` still
+    defaults to `EPSG:32611`.
+- **03 requires of 02:** one place to change for mode A (`MODE_A_CRS` and the `build_*` guard),
+  and a single CRS entry point for the local pipeline (`cell_crs`).
+- **Frozen:** the hybrid CLI (`--cell-crs`, cube CSV `crs` column as the CRS carrier) and the
+  `crs` keyword on the grid functions.
+- **Delivered (2026-11-30, `af2b937d`..`db656134`):** as promised.
+- **Open (03):** normalizing `cell_crs` at load (today a lowercase value reaches `GridCell.crs`
+  as written), mode A in another CRS, the cache fingerprint.
 
 ### Plan phase 2 notes (stages 03-05, designed when active)
 
@@ -198,3 +220,14 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
     `CliRunner`; `load_aoi_polygon` needs a one-feature `FeatureCollection`. Reuse in stage 02.
   - Stage 02 must replace `_load_cube_csv`'s constant check and keep the CRS spelling identical
     between the cube CSV and GEE filenames (`..._{crs}.tif`).
+- 2026-11-30: Stage 02 done (TASK-004..006). Plan phase 1 criteria all pass.
+  - Fortress dry-run CSV byte-identical with `--cell-crs EPSG:32611`; one Fortress inference day
+    pixel-identical to `de928fe6`; Bow Valley mode A CSV and mode B grid identical (geometry
+    only, no GEE).
+  - `pyproj` raises `CRSError` (a `RuntimeError`) on an unknown CRS, not `ValueError`;
+    `normalize_grid_crs` converts it so a bad `--cell-crs` is a clean CLI error.
+  - mypy listed every call site broken by the required `crs` (22, all tests), but it skips
+    untyped test bodies: the full test run is the backstop.
+  - Tests must be self-contained: no reads from `data/`; inputs are built in `tmp_path` or are
+    small committed fixtures under `tests/fixtures/`. Tests that drive `scripts/` live under
+    `tests/scripts/`.
