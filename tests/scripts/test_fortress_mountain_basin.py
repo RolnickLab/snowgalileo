@@ -28,6 +28,8 @@ _LARGE_AOI = (-115.30, 50.75, -115.10, 50.87)
 _SMALL_AOI = (-115.22, 50.80, -115.18, 50.83)
 # ~3 x 3 km inside UTM zone 12 (-114 to -108).
 _ZONE_12_AOI = (-111.02, 50.79, -110.98, 50.82)
+# Slack for edge-cell centres outside the AOI box (half a 1 km cell is ~0.007 deg here).
+_CENTRE_MARGIN_DEG = 0.05
 
 
 def _load_script(name: str) -> ModuleType:
@@ -110,6 +112,35 @@ def test_hybrid_pipeline_builds_and_reads_a_zone_12_grid(
         for row in written[["min_x", "min_y", "max_x", "max_y"]].itertuples()
     }
     assert grid_bounds == csv_bounds
+    # The centres name the GEE files and feed the model's location channels: converted
+    # from zone 11 instead of 12, they would land ~6 degrees off. Edge tiles only touch the
+    # AOI, so their centres may sit up to half a cell outside it.
+    min_lon, min_lat, max_lon, max_lat = _ZONE_12_AOI
+    lon_ok = written["center_lon"].between(
+        min_lon - _CENTRE_MARGIN_DEG, max_lon + _CENTRE_MARGIN_DEG
+    )
+    lat_ok = written["center_lat"].between(
+        min_lat - _CENTRE_MARGIN_DEG, max_lat + _CENTRE_MARGIN_DEG
+    )
+    assert lon_ok.all()
+    assert lat_ok.all()
+
+
+def test_infer_rejects_an_empty_cube_csv(
+    build_script: ModuleType, infer_script: ModuleType, tmp_path: Path
+) -> None:
+    aoi = _write_aoi(tmp_path / "aoi.geojson", _ZONE_12_AOI)
+    out_csv = tmp_path / "cubes.csv"
+    _run_build(
+        module=build_script,
+        aoi=aoi,
+        out_csv=out_csv,
+        cell_crs="EPSG:32612",
+        extra=["--dry-run", "--limit", "0"],
+    )
+
+    with pytest.raises(ValueError, match="no rows"):
+        infer_script._load_cube_csv(out_csv)
 
 
 def test_infer_rejects_a_cube_csv_mixing_crs(

@@ -132,6 +132,10 @@ class CellGeometry:
 def normalize_grid_crs(crs: str) -> str:
     """Validate a grid CRS and return its canonical spelling.
 
+    Expects UTM or a similar low-distortion projection over the AOI. The check only rejects
+    geographic and non-metre CRSs: a high-distortion projection such as EPSG:3857 passes, and
+    its 1000-unit cells are not 1 km on the ground.
+
     Args:
         crs: Any ``pyproj`` user input, e.g. ``"epsg:32612"``.
 
@@ -139,8 +143,8 @@ def normalize_grid_crs(crs: str) -> str:
         ``pyproj`` ``to_string()`` of the CRS, e.g. ``"EPSG:32612"``.
 
     Raises:
-        ValueError: If the CRS cannot be parsed, is not projected, or its first axis is not in metres
-            (a 1000-unit cell would not be 1 km).
+        ValueError: If the CRS cannot be parsed, is not projected, or its first axis is not in
+            metres.
     """
     try:
         parsed = CRS.from_user_input(crs)

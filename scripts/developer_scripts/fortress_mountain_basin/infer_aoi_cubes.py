@@ -95,7 +95,8 @@ def _load_cube_csv(cube_csv: Path) -> tuple[pd.DataFrame, str]:
         (the CSV's single ``crs`` value, normalized).
 
     Raises:
-        ValueError: If a required column is missing, if the rows carry more than one CRS
+        ValueError: If a required column is missing, if there are no rows, if the rows
+            carry more than one CRS
             (the mosaic writer places blocks by integer offset and never reprojects, so a
             second CRS would be silently misplaced), or if the CRS is not a projected
             metre CRS.
@@ -105,6 +106,8 @@ def _load_cube_csv(cube_csv: Path) -> tuple[pd.DataFrame, str]:
     missing = [column for column in _REQUIRED_COLUMNS if column not in frame.columns]
     if missing:
         raise ValueError(f"Cube CSV {cube_csv} is missing column(s) {missing}.")
+    if frame.empty:
+        raise ValueError(f"Cube CSV {cube_csv} has no rows.")
 
     crs_values = sorted(set(frame["crs"].unique()))
     if len(crs_values) > 1:
