@@ -38,21 +38,21 @@ Script test pattern (from stage 01): load with
 
 ## 3. Subtasks
 
-- [ ] 1. Write tests (Red):
+- [x] 1. Write tests (Red):
   - tracer: zone-12 lon/lat AOI (~3 x 3 km near -111.0, 50.8) through the build script with
     `--cell-crs epsg:32612 --dry-run`; every CSV `crs` is `EPSG:32612`; `_load_cube_csv` +
     `_build_grid` of `infer_aoi_cubes` on that CSV give cells with `crs == "EPSG:32612"` and
     bounds equal to the CSV's;
   - a CSV with `EPSG:32611` and `EPSG:32612` rows makes `_load_cube_csv` raise, naming both;
   - the build script without `--cell-crs` exits non-zero.
-- [ ] 2. Add required `--cell-crs` to `build_aoi_cubes_gee_url.py`; normalize with
+- [x] 2. Add required `--cell-crs` to `build_aoi_cubes_gee_url.py`; normalize with
   `normalize_grid_crs` (turn its `ValueError` into `typer.BadParameter`); pass it to
   `tile_aoi_to_cells` and `build_cube_dataframe_for_gee_utm`. Update the docstring usage example.
-- [ ] 3. `_load_cube_csv` returns `(frame, crs)`: reject more than one distinct `crs`; `crs` =
+- [x] 3. `_load_cube_csv` returns `(frame, crs)`: reject more than one distinct `crs`; `crs` =
   `normalize_grid_crs(single value)`. `_build_grid(frame, *, crs)` passes `crs` to every
   `GridCell`. Keep `_gee_cube_name` on the raw row string. Update docstrings (no "32611 only").
-- [ ] 4. Add `--cell-crs EPSG:32611` to the stage 01 GEE guard tests.
-- [ ] 5. Run AC-8 and AC-9 (Section 6). Refactor on green.
+- [x] 4. Add `--cell-crs EPSG:32611` to the stage 01 GEE guard tests.
+- [x] 5. Run AC-8 and AC-9 (Section 6). Refactor on green.
 
 ## 4. Requirements & Constraints
 
@@ -62,11 +62,11 @@ Script test pattern (from stage 01): load with
 
 ## 5. Acceptance Criteria
 
-- [ ] AC-1, AC-5, AC-6: tests above pass.
-- [ ] AC-8: Fortress dry-run CSV with `--cell-crs EPSG:32611` is byte-identical to the committed
+- [x] AC-1, AC-5, AC-6: tests above pass.
+- [x] AC-8: Fortress dry-run CSV with `--cell-crs EPSG:32611` is byte-identical to the committed
   `cube_cells_2025-04.csv`.
-- [ ] AC-9: one Fortress inference day: CRS, transform and pixels equal the run at `de928fe6`.
-- [ ] AC-11: full suite passes; `make mypy` clean; ruff check/format clean on touched files.
+- [x] AC-9: one Fortress inference day: CRS, transform and pixels equal the run at `de928fe6`.
+- [x] AC-11: full suite passes; `make mypy` clean; ruff check/format clean on touched files.
 
 ## 6. Testing & Validation
 
@@ -95,6 +95,15 @@ a = rasterio.open('$SCRATCH/ac9_old/fsc_20250401.tif'); b = rasterio.open('$SCRA
 print(a.crs == b.crs, a.transform == b.transform, np.array_equal(a.read(), b.read()))"
 # expect: True True True
 ```
+
+## Deviations
+
+- `normalize_grid_crs` also turns an unparsable CRS (pyproj `CRSError`, a `RuntimeError`) into
+  `ValueError`, so a typo in `--cell-crs` gives a `BadParameter`, not a traceback. Test case
+  `EPSG:9999999` added. SPEC FR-1 updated.
+- AC-9 compares pixels with `np.array_equal(..., equal_nan=True)` (NaN nodata).
+- Results: AC-8 `cmp` silent; AC-9 `EPSG:32611 EPSG:32611 True True True`. Suite: 365 passed,
+  25 skipped.
 
 ## 7. Completion Protocol
 

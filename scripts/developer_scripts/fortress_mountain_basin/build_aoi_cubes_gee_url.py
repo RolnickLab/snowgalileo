@@ -1,7 +1,7 @@
 r"""Operator entry point — build FSC input cubes over an AOI via the GEE URL pipeline.
 
 Given an AOI GeoJSON and a ``[start_date, end_date]`` range of window-end days, this
-script tiles the AOI into a regular 1 km EPSG:32611 lattice (the **Mode B** tiler, the
+script tiles the AOI into a regular 1 km lattice in ``--cell-crs`` (the **Mode B** tiler, the
 same one :func:`snow_galileo.data.local_sources.grid.build_grid` uses), emits the cube
 CSV in the exact schema the **original GEE exporter** consumes, and runs
 :meth:`EarthEngineExporterEval.export_from_csv_utm` in ``url`` mode to download one 8-day
@@ -25,7 +25,7 @@ what the reader consumes, with ``center_lat`` / ``center_lon`` populated with th
 centre reprojected to true decimal degrees (CRS-correct, not mislabelled eastings).
 
 **Downstream stitching seam (not handled here).** The GEE url output is named
-``PR_{date}_{lat:.16f}_{lon:.16f}.tif_EPSG:32611.tif``, which does **not** match the driver's
+``PR_{date}_{lat:.16f}_{lon:.16f}.tif_{crs}.tif``, which does **not** match the driver's
 ``build_cube_filename`` (``PR_{date}_{lat}_{lon}_SC00.tif``). A future stitcher must parse
 these filenames (or map by the CSV's UTM bounds / ``cell_id``) itself. Cube download is
 unaffected.
@@ -34,6 +34,7 @@ Example:
     uv run python scripts/developer_scripts/fortress_mountain_basin/build_aoi_cubes_gee_url.py \\
         --aoi data/fortress_mountain_basin_aoi.geojson \\
         --start-date 2025-04-06 --end-date 2025-04-13 \\
+        --cell-crs EPSG:32611 \\
         --tifs-folder fortress_cubes --dry-run
 """
 
@@ -60,6 +61,7 @@ from snow_galileo.data.local_sources.grid import (
     build_cube_dataframe_for_gee_utm,
     generate_date_list,
     load_aoi_polygon,
+    normalize_grid_crs,
     tile_aoi_to_cells,
 )
 
@@ -121,6 +123,10 @@ def _read_date_file(filename: str) -> list[date]:
 @app.command()
 def main(
     aoi: Annotated[Path, typer.Option(help="AOI GeoJSON (single Polygon; any declared CRS).")],
+    cell_crs: Annotated[
+        str,
+        typer.Option(help="Projected metre CRS of the cell grid and cubes, e.g. EPSG:32611."),
+    ],
     start_date: Annotated[
         str | None, typer.Option(help="First window-end day, YYYY-MM-DD (inclusive).")
     ] = None,
@@ -169,6 +175,11 @@ def main(
     if not start_date and not end_date and not days:
         raise typer.BadParameter("Either 'start_date' and 'end_date', or 'days' are required.")
 
+    try:
+        grid_crs = normalize_grid_crs(cell_crs)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--cell-crs") from exc
+
     date_list = []
     if start_date and end_date:
         date_list = generate_date_list(
@@ -179,12 +190,12 @@ def main(
         date_list = _read_date_file(days)
 
     # Tile the polygon, not the path: _load_aoi_geographic honours the declared CRS.
-    list_of_cells = tile_aoi_to_cells(aoi=_load_aoi_geographic(aoi), crs="EPSG:32611")
+    list_of_cells = tile_aoi_to_cells(aoi=_load_aoi_geographic(aoi), crs=grid_crs)
 
     if not list_of_cells:
         raise typer.BadParameter(f"AOI {aoi} tiled to zero cells (check CRS).")
 
-    frame = build_cube_dataframe_for_gee_utm(list_of_cells, crs="EPSG:32611", days=date_list)
+    frame = build_cube_dataframe_for_gee_utm(list_of_cells, crs=grid_crs, days=date_list)
 
     if limit is not None:
         frame = frame.head(limit)

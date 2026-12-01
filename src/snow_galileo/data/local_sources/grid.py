@@ -52,6 +52,7 @@ from typing import Literal
 import pandas as pd
 import structlog
 from pyproj import CRS, Transformer
+from pyproj.exceptions import CRSError
 from shapely.geometry import Point, Polygon, box
 from shapely.ops import transform as shapely_transform
 
@@ -138,10 +139,13 @@ def normalize_grid_crs(crs: str) -> str:
         ``pyproj`` ``to_string()`` of the CRS, e.g. ``"EPSG:32612"``.
 
     Raises:
-        ValueError: If the CRS is not projected or its first axis is not in metres
+        ValueError: If the CRS cannot be parsed, is not projected, or its first axis is not in metres
             (a 1000-unit cell would not be 1 km).
     """
-    parsed = CRS.from_user_input(crs)
+    try:
+        parsed = CRS.from_user_input(crs)
+    except CRSError as exc:
+        raise ValueError(f"Grid CRS {crs} is not a valid CRS: {exc}") from exc
     if not parsed.is_projected:
         raise ValueError(f"Grid CRS {crs} must be projected; it is geographic or unknown.")
     unit = parsed.axis_info[0].unit_name

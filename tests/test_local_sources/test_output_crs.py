@@ -189,6 +189,8 @@ def _run_build(
         "2025-04-01",
         "--out-csv",
         str(out_csv),
+        "--cell-crs",
+        "EPSG:32611",
         *extra,
     ]
     result = CliRunner().invoke(module.app, args, input=user_input)

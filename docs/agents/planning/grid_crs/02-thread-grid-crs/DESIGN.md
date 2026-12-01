@@ -106,7 +106,7 @@ written (Red) at the start of the hybrid slice, step 4.
    `GRID_MATH_CRS` to `MODE_A_CRS` on the mode-A path; update grid tests (TASK-004).
 3. ✅ **Wire the local scripts**: `03`/`04` pass `cube.cell_crs` to `build_grid`; Bow Valley geometry
    regression (TASK-004).
-4. **Write the tracer test, then wire the hybrid scripts**: `--cell-crs` in
+4. ✅ **Write the tracer test, then wire the hybrid scripts**: `--cell-crs` in
    `build_aoi_cubes_gee_url.py`; `_load_cube_csv` / `_build_grid` in `infer_aoi_cubes.py`;
    Fortress regressions (TASK-005).
 5. **Make `crs` required in `GridCell.from_utm_bounds`** and delete `CELL_TARGET_CRS`; fix every
