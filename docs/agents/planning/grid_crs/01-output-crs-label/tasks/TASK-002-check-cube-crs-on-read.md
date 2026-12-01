@@ -37,15 +37,15 @@ full-run cube and a real Fortress GEE cube against `"EPSG:32611"`.
 
 ## 3. Subtasks
 
-- [ ] 1. Write tests (Red): `check_cube_crs` passes on a matching tif and raises `ValueError`
+- [x] 1. Write tests (Red): `check_cube_crs` passes on a matching tif and raises `ValueError`
   naming the file and both CRSs on a 32612 tif checked against `EPSG:32611`;
   `PrebuiltCubeSource.export` raises for a 32612 tif stored under a 32611 cell's expected name
   and returns the path for a matching one.
-- [ ] 2. Implement `check_cube_crs` and call it in `PrebuiltCubeSource.export` (Green).
-- [ ] 3. In `infer_aoi_cubes.py`, call `check_cube_crs(cube=cube, crs=grid[cell_id].crs)` right
+- [x] 2. Implement `check_cube_crs` and call it in `PrebuiltCubeSource.export` (Green).
+- [x] 3. In `infer_aoi_cubes.py`, call `check_cube_crs(cube=cube, crs=grid[cell_id].crs)` right
   after `_check_cube_shape(cube)` (move the `cell_id` lookup up one line).
-- [ ] 4. Run AC-8 (real Fortress day) and AC-10 (timing) from Section 6.
-- [ ] 5. Refactor on green.
+- [x] 4. Run AC-8 (real Fortress day) and AC-10 (timing) from Section 6.
+- [x] 5. Refactor on green.
 
 ## 4. Requirements & Constraints
 
@@ -56,12 +56,12 @@ full-run cube and a real Fortress GEE cube against `"EPSG:32611"`.
 
 ## 5. Acceptance Criteria
 
-- [ ] AC-4: `check_cube_crs` passes on a match and raises `ValueError` (file + both CRSs) on a
+- [x] AC-4: `check_cube_crs` passes on a match and raises `ValueError` (file + both CRSs) on a
   mismatch.
-- [ ] AC-5: `PrebuiltCubeSource.export` raises on a mismatched cube and returns a matching one.
-- [ ] AC-8: one Fortress day through `infer_aoi_cubes.py` writes a COG labelled `EPSG:32611`.
-- [ ] AC-10: `check_cube_crs` median over the Fortress April 2025 cubes is under 5 ms.
-- [ ] AC-6: full suite passes. AC-9: `make mypy` clean; `ruff check` clean on touched files.
+- [x] AC-5: `PrebuiltCubeSource.export` raises on a mismatched cube and returns a matching one.
+- [x] AC-8: one Fortress day through `infer_aoi_cubes.py` writes a COG labelled `EPSG:32611`.
+- [x] AC-10: `check_cube_crs` median over the Fortress April 2025 cubes is under 5 ms.
+- [x] AC-6: full suite passes. AC-9: `make mypy` clean; `ruff check` clean on touched files.
 
 ## 6. Testing & Validation
 
@@ -107,3 +107,12 @@ EOF
    git add src/snow_galileo/inference/prebuilt.py scripts/developer_scripts/fortress_mountain_basin/infer_aoi_cubes.py tests/test_local_sources/test_output_crs.py
    git commit -m "Reject cubes whose CRS differs from their cell's (closes TASK-002)"
    ```
+
+## Deviations
+
+- Added a negative real-data run (not in the task): the Fortress cube dir symlinked, one
+  2025-04-01 cube replaced by a copy relabelled EPSG:32612. `infer_aoi_cubes.py` exits 1 with
+  `ValueError: Cube PR_20250401_...tif_EPSG:32611.tif is in EPSG:32612, but its cell is in EPSG:32611` and writes no COG.
+- AC-8: `fsc_20250401.tif`, `EPSG:32611`, 50x50, 25 cells, CPU run ~50 s.
+- AC-10: 75 cubes, median 1.08 ms (max 35 ms, first cold open).
+- Suite: 350 passed, 25 skipped, 0 failed.

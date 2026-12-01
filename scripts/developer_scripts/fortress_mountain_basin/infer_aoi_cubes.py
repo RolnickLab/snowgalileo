@@ -58,6 +58,7 @@ from snow_galileo.inference._loader_bridge import (
 )
 from snow_galileo.inference.model import build_model
 from snow_galileo.inference.mosaic import DEFAULT_FSC_PX_PER_CELL, DailyMosaicWriter
+from snow_galileo.inference.prebuilt import check_cube_crs
 
 logger = structlog.get_logger(__name__)
 
@@ -361,6 +362,7 @@ def main(
                     continue
                 _check_cube_shape(cube)
                 cell_id = cell_id_by_origin[(float(row["min_x"]), float(row["min_y"]))]
+                check_cube_crs(cube=cube, crs=grid[cell_id].crs)
                 cubes_by_cell[cell_id] = _loader_safe_link(
                     cube=cube, day=day, lat=lat, lon=lon, link_dir=link_dir
                 )

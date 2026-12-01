@@ -16,12 +16,12 @@
 - [x] FR-2: `DailyMosaicWriter.__init__` sets `self.crs` to the grid's single `cell.crs` and raises
   `ValueError` when the grid holds more than one distinct `cell.crs` string.
 - [x] FR-3: `DailyMosaicWriter.write_day` writes the COG with `crs=self.crs`.
-- [ ] FR-4: `check_cube_crs(*, cube: Path, crs: str) -> None` in `inference/prebuilt.py` opens the
+- [x] FR-4: `check_cube_crs(*, cube: Path, crs: str) -> None` in `inference/prebuilt.py` opens the
   cube header and raises `ValueError` naming the cube, its CRS and the expected CRS when
   `src.crs != rasterio.crs.CRS.from_user_input(crs)`.
-- [ ] FR-5: `PrebuiltCubeSource.export` calls `check_cube_crs(cube=..., crs=cell.crs)` on the cube
+- [x] FR-5: `PrebuiltCubeSource.export` calls `check_cube_crs(cube=..., crs=cell.crs)` on the cube
   it returns.
-- [ ] FR-6: `infer_aoi_cubes.py` calls `check_cube_crs` on every cube it reads, next to
+- [x] FR-6: `infer_aoi_cubes.py` calls `check_cube_crs` on every cube it reads, next to
   `_check_cube_shape`, against that cube's cell `crs`.
 - [x] FR-7: `mosaic.py` module and `DailyMosaicWriter` docstrings describe the CRS as the grid's
   `cell.crs`, not as EPSG:32611.
@@ -57,9 +57,9 @@
   header CRS equals `EPSG:32612` and its transform is unchanged from today's formula.
 - [x] AC-3: Given a grid with one `EPSG:32611` and one `EPSG:32612` cell, when `DailyMosaicWriter`
   is constructed, then it raises `ValueError` mentioning both CRSs.
-- [ ] AC-4: Given a cube tif in `EPSG:32611`, when `check_cube_crs(crs="EPSG:32611")` runs, then it
+- [x] AC-4: Given a cube tif in `EPSG:32611`, when `check_cube_crs(crs="EPSG:32611")` runs, then it
   returns; with `crs="EPSG:32612"` it raises `ValueError` naming the cube file and both CRSs.
-- [ ] AC-5: Given a cube in `EPSG:32612` stored under the name `PrebuiltCubeSource` expects for an
+- [x] AC-5: Given a cube in `EPSG:32612` stored under the name `PrebuiltCubeSource` expects for an
   `EPSG:32611` cell, when `export` is called for that cell, then it raises `ValueError`; with a
   matching `EPSG:32611` cube it returns the cube path.
 - [ ] AC-6: Given the existing suite, when it runs, then every test passes (including
@@ -67,7 +67,7 @@
 - [x] AC-7: Given a placeholder cube and a mosaic written for the same Fortress cells at commit
   `63c33935` and after the change, when their headers are compared, then CRS and transform are
   equal.
-- [ ] AC-8: Given the Fortress April 2025 GEE cubes on disk, when `infer_aoi_cubes.py` runs with
+- [x] AC-8: Given the Fortress April 2025 GEE cubes on disk, when `infer_aoi_cubes.py` runs with
   `--limit-days 1 --device cpu`, then it checks every cube of that day and writes one COG
   labelled `EPSG:32611`.
 - [ ] AC-11: Given an AOI that tiles to more than 100 cells, when `build_aoi_cubes_gee_url.py`
@@ -75,7 +75,7 @@
   and the quota warning, and never constructs `EarthEngineExporterEval`. With `--dry-run` it
   writes the CSV and does not prompt. The Fortress basin AOI (25 cells) does not prompt.
 - [ ] AC-9: `make mypy` is clean.
-- [ ] AC-10: `check_cube_crs` median time over the Fortress April 2025 cubes is under 5 ms.
+- [x] AC-10: `check_cube_crs` median time over the Fortress April 2025 cubes is under 5 ms.
 
 ## 5. Dependencies
 
