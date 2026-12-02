@@ -7,7 +7,7 @@ worker holds only ~600 MB, so a 16-core / 62 GB host can run many in parallel.
 **Why a process pool with a worker-built exporter (not a pickled one).** The adapters hold
 rasterio/h5py state and are cheap to rebuild but awkward to pickle, and JP2/GDAL decode is
 CPU-bound (a thread pool would serialize on the GIL). So each worker process builds **one**
-:class:`~snow_galileo.data.local_sources.exporter.LocalSourceExporter` in an initializer and reuses
+:class:`~snow_galileo.data.local_sources.exporter.LocalSourceExporter` on its first task and reuses
 it for every cell it draws — only the tiny ``(GridCell, date)`` work items cross the process
 boundary. ``GridCell`` (a frozen dataclass of affine/polygon/ints) and ``datetime.date`` are
 picklable; the exporter is not sent.
@@ -19,7 +19,9 @@ touching no adapter or downstream code.
 from __future__ import annotations
 
 import datetime
+import functools
 import os
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
@@ -35,7 +37,12 @@ logger = structlog.get_logger(__name__)
 #: and ``os.cpu_count()`` at call time.
 _DEFAULT_WORKERS = 8
 
-# --- per-worker process state (built once by the initializer) ----------------- #
+# --- per-worker process state (one exporter per worker process) -------------- #
+# The initializer only stores a factory; the exporter is built on the worker's first task.
+# Building it inside a task, not the initializer, makes a construction error surface through
+# ``Future.result()`` with its real traceback. An initializer error instead breaks the pool
+# (``BrokenProcessPool``) and leaves the cause only on the worker's stderr.
+_WORKER_EXPORTER_FACTORY: Callable[[], LocalSourceExporter] | None = None
 _WORKER_EXPORTER: LocalSourceExporter | None = None
 
 
@@ -47,15 +54,16 @@ def _init_worker(
     cube_cache_dir: Path | None,
     cache_max_entries: int,
 ) -> None:
-    """Build this worker process's single exporter (runs once per process).
+    """Store this worker process's exporter factory (pool initializer, runs once per process).
 
     All workers pass the **same** ``cube_cache_dir``; the cache is file-based, so they
     share it through the filesystem (atomic ``put`` makes concurrent writes safe). FIFO
     eviction is per-process, so callers must size ``cache_max_entries`` above the run's
     working set to keep eviction from racing across workers (PLAN §Concurrency).
     """
-    global _WORKER_EXPORTER
-    _WORKER_EXPORTER = LocalSourceExporter(
+    global _WORKER_EXPORTER_FACTORY, _WORKER_EXPORTER
+    _WORKER_EXPORTER_FACTORY = functools.partial(
+        LocalSourceExporter,
         out_dir=out_dir,
         placeholder=placeholder,
         archive_root=archive_root,
@@ -63,13 +71,31 @@ def _init_worker(
         cube_cache_dir=cube_cache_dir,
         cache_max_entries=cache_max_entries,
     )
+    _WORKER_EXPORTER = None
+
+
+def _worker_exporter() -> LocalSourceExporter:
+    """Return this worker's exporter, building it on first use.
+
+    Raises:
+        RuntimeError: If :func:`_init_worker` never ran in this process.
+    """
+    global _WORKER_EXPORTER
+    if _WORKER_EXPORTER is not None:
+        return _WORKER_EXPORTER
+    if _WORKER_EXPORTER_FACTORY is None:
+        raise RuntimeError("Worker exporter not initialized: _init_worker never ran.")
+    _WORKER_EXPORTER = _WORKER_EXPORTER_FACTORY()
+    return _WORKER_EXPORTER
 
 
 def _export_one(item: tuple[GridCell, datetime.date]) -> tuple[int, str]:
     """Export one ``(cell, window_end)`` in the worker; return ``(cell_id, path)``."""
     cell, window_end = item
-    assert _WORKER_EXPORTER is not None, "worker exporter not initialized"
-    path = _WORKER_EXPORTER.export(cell=cell, window_end=window_end)
+    logger.debug("exporting %s", cell.cell_id)
+    exporter = _worker_exporter()
+    path = exporter.export(cell=cell, window_end=window_end)
+    logger.debug("export of %s successful", cell.cell_id)
     return cell.cell_id, str(path)
 
 
@@ -94,7 +120,7 @@ def export_cells_parallel(
 ) -> list[Path]:
     """Export one cube per cell across a process pool; return the written paths.
 
-    Each worker process builds its own exporter once (see :func:`_init_worker`) and
+    Each worker process builds its own exporter once (see :func:`_worker_exporter`) and
     processes cells as they are scheduled. Falls back to a **serial** loop when only one
     worker is resolved (single cell, or ``workers=1``) so a small ``--limit`` run pays no
     pool-spawn cost.
@@ -131,22 +157,24 @@ def export_cells_parallel(
         return []
 
     n_workers = _resolve_workers(workers, len(cells))
-    items = [(cell, window_end) for cell in cells]
 
     if n_workers == 1:
-        _init_worker(
-            out_dir,
-            archive_root,
-            placeholder,
-            verify_s1_cache,
-            cube_cache_dir,
-            cache_max_entries,
+        # A local exporter, not the worker global: this runs in the caller's process, so
+        # the global would outlive the call and duplicate the caller's own cube cache.
+        exporter = LocalSourceExporter(
+            out_dir=out_dir,
+            placeholder=placeholder,
+            archive_root=archive_root,
+            verify_s1_cache=verify_s1_cache,
+            cube_cache_dir=cube_cache_dir,
+            cache_max_entries=cache_max_entries,
         )
-        paths = [Path(_export_one(item)[1]) for item in items]
+        paths = [exporter.export(cell=cell, window_end=window_end) for cell in cells]
         logger.info("exported_cells_serial", cells=len(paths), out_dir=str(out_dir))
         return paths
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    items = [(cell, window_end) for cell in cells]
     pool_paths: list[Path] = []
     logger.info(
         "export_pool_start",
