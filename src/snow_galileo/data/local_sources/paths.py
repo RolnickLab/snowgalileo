@@ -21,6 +21,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # the same roots. Assumes an editable install (the package lives in the repo).
 REPO_ROOT: Path = Path(__file__).resolve().parents[4]
 
+#: Absolute, so it is found from any CWD (a bare ".env" is silently skipped elsewhere).
+ENV_FILE: Path = REPO_ROOT / ".env"
+
 
 def anchor_to_repo_root(path: Path) -> Path:
     """Return ``path`` unchanged if absolute, else ``REPO_ROOT / path``.
@@ -80,7 +83,7 @@ class LocalPaths(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_prefix="LOCAL_",
-        env_file=REPO_ROOT / ".env",
+        env_file=ENV_FILE,
         extra="ignore",
         frozen=True,
         validate_default=True,
