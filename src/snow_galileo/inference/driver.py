@@ -141,7 +141,9 @@ class InferenceGridDriver:
             cache = getattr(self.exporter, "_cache", None)
             if cache is not None:
                 cache.prune_before_day(day, window_days=CACHE_WINDOW_DAYS)
+            logger.info("beginning_inference", day=day.isoformat())
             fsc_by_cell = self._predict_day(day)
+            logger.info("inference_day_complete", day=day.isoformat())
             outputs.append(self.mosaic.write_day(day, fsc_by_cell))
         logger.info(
             "inference_sweep_complete",
