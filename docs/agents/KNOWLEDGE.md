@@ -1,5 +1,3 @@
-Working branch: ablations (https://github.com/marlens123/presto-v3/tree/ablations)
-
 - A single GeoTIFF consists of input products for a 1 km x 1 km ground area collected over a time series of 8 days.
 - During export, all products are resampled to 10 m spatial resolution, so that each product will have H = 100 and W = 100 (https://github.com/marlens123/presto-v3/blob/9591fec0a91a9f0e061aedd17beea78e673b8fef/src/data/earthengine/eo_eval.py#L442). In reality, they won’t strictly have a shape of (100, 100) after export (but larger, with more distortion the further to the poles). We need to crop this to the right shape for model processing. For pre-training and inference, the model takes care of this automatically in the dataset class (https://github.com/marlens123/presto-v3/blob/9591fec0a91a9f0e061aedd17beea78e673b8fef/src/data/dataset.py#L448). For fine-tuning and evaluation, the inputs additionally need to be aligned with the labels (which are already in the right shape), we currently crop to the label bounds in a separate pre-processing step that needs to be executed separately (https://github.com/marlens123/presto-v3/blob/9591fec0a91a9f0e061aedd17beea78e673b8fef/scripts/developer_scripts/eval_crop_bounds.py#L15, more description https://github.com/marlens123/presto-v3/tree/main/data#evaluation-data)
 - We divide the products into a) time-varying products, and b) static-in-time products. b) are ESA Worldcover and Copernicus DEM, a) is everything else. So every time-varying contributes [H * W * 8 timesteps * channels per product] and each static-in-time product contributes [H * W * channels per product] to the exported GeoTIFF (https://github.com/marlens123/presto-v3/blob/e456bfc877c351d02b7cf4f1f9424c373573f52b/src/data/earthengine/eo.py#L410).
@@ -401,6 +399,18 @@ These five are *preserved-as-is* contracts the direct-source pipeline must not "
   sweep. `_scene_ops.cell_window` reads only the cell neighbourhood (+4 px margin); output is
   bit-identical to the full read. See \[[s2-landsat-windowed-read-oom]\].
 
+## Open issues
+
+- **TODO: streamline the local-inference scripts (`scripts/developer_scripts/bow_valley_inference_local/`).**
+  Each step (`00_generate_grid_csv` → `01_process_raw_dataset` → `02_process_raw_audit` →
+  `03_export_bow_valley_cube` → `04_infer_bow_valley_daily_fsc`) takes the same run facts
+  (AOI path, window start/end, archive and processing roots, cache policy) again, through
+  its own flags or its own YAML. Re-entering them per script invites a mismatch between
+  steps. Example: a run needs a `cube_*.yaml` + `inference_*.yaml` pair, made by copying a
+  previous pair; the `*_test_run.yaml` copies (2026-12) kept stale headers and an `out_dir`
+  that restates the processing root. Goal: state each run fact once and have every script
+  read it.
+
 ## Repository changes
 
-- **Package renaming:** Renamed package root from `src/` to `scr/snow_galileo`
+- **Package renaming:** Package root moved from `src/` to `src/snow_galileo/`
