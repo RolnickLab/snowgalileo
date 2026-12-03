@@ -16,15 +16,15 @@ Typer CLIs run with `uv run python …`.
 
 ## At a glance
 
-| #   | Stage           | Script                       | Output                                                                   |
-| --- | --------------- | ---------------------------- | ------------------------------------------------------------------------ |
-| 1   | Build cubes     | `build_aoi_cubes_gee_url.py` | cube CSV + `data/<tifs-folder>/PR_<date>_<lat>_<lon>.tif_EPSG:32611.tif` |
-| 2   | Daily FSC infer | `infer_aoi_cubes.py`         | one `fsc_YYYYMMDD.tif` per day (100 m px, EPSG:32611, COG, nodata −9999) |
+| #   | Stage           | Script                       | Output                                                                 |
+| --- | --------------- | ---------------------------- | ---------------------------------------------------------------------- |
+| 1   | Build cubes     | `build_aoi_cubes_gee_url.py` | cube CSV + `data/<tifs-folder>/PR_<date>_<lat>_<lon>.tif_<crs>.tif`    |
+| 2   | Daily FSC infer | `infer_aoi_cubes.py`         | one `fsc_YYYYMMDD.tif` per day (100 m px, cell CRS, COG, nodata −9999) |
 
 ```
-build_aoi_cubes_gee_url.py  --aoi … --start-date … --end-date … --tifs-folder … --out-csv …
+build_aoi_cubes_gee_url.py  --aoi … --cell-crs … --start-date … --end-date … --tifs-folder … --out-csv …
         │  cube CSV  (date, crs, center_lat, center_lon, min_x, min_y, max_x, max_y)
-        │  cube dir  (data/<tifs-folder>/PR_{date}_{lat:.16f}_{lon:.16f}.tif_EPSG:32611.tif)
+        │  cube dir  (data/<tifs-folder>/PR_{date}_{lat:.16f}_{lon:.16f}.tif_{crs}.tif)
         ▼
 infer_aoi_cubes.py          --cube-csv … --cube-dir … --out-dir …
         │  fsc_YYYYMMDD.tif  (one stitched COG per day)
@@ -98,12 +98,13 @@ contain subdirs, e.g. `my_aoi/cubes`), not an absolute path.
 
 ## Step 1 — build cubes
 
-Tiles the AOI into a gapless 1 km EPSG:32611 lattice (the **Mode B** tiler), writes the
+Tiles the AOI into a gapless 1 km lattice in `--cell-crs` (the **Mode B** tiler), writes the
 cube CSV, then downloads one 8-day, 308-band cube per `(cell, day)` in GEE `url` mode.
 
 ```
 uv run python scripts/developer_scripts/fortress_mountain_basin/build_aoi_cubes_gee_url.py \
   --aoi data/fortress_mountain_basin_aoi.geojson \
+  --cell-crs EPSG:32611 \
   --days data/fortress_mountain_basin/date_file.txt \
   --tifs-folder fortress_mountain_basin \
   --out-csv configs/fortress_basin/cube_cells.csv
@@ -113,20 +114,21 @@ For a contiguous range, replace `--days …` with `--start-date 2025-04-01 --end
 
 Key options:
 
-| Option          | Default                            | Notes                                                                                          |
-| --------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `--aoi`         | (required)                         | GeoJSON, single Polygon, any declared CRS (reprojected to lon/lat).                            |
-| `--start-date`  | `None`                             | First window-end day, `YYYY-MM-DD`, inclusive. Needs `--end-date`.                             |
-| `--end-date`    | `None`                             | Last window-end day, `YYYY-MM-DD`, inclusive.                                                  |
-| `--days`        | `None`                             | File of `YYYY-MM-DD` dates, one per line, no blank lines. Overrides `--start-date/--end-date`. |
-| `--tifs-folder` | `aoi_cubes`                        | Download folder **name** under `data/`.                                                        |
-| `--out-csv`     | `configs/aoi_cubes/cube_cells.csv` | Where the cube CSV is written.                                                                 |
-| `--mode`        | `url`                              | `url` (download) / `cloud` / `drive`. `url` is the hybrid default.                             |
-| `--max-workers` | `4`                                | Parallel download threads (`url` only). Keep low — GEE throttles.                              |
-| `--limit`       | `None`                             | Cap CSV rows for a smoke run.                                                                  |
-| `--check-gcp`   | `False`                            | Skip already-exported tifs (needs a configured bucket).                                        |
-| `--dry-run`     | `False`                            | Write the CSV only; do not touch Earth Engine.                                                 |
-| `--yes`         | `False`                            | Export without the confirmation prompt above 1,000 cubes (non-interactive jobs).               |
+| Option          | Default                            | Notes                                                                                                                |
+| --------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `--aoi`         | (required)                         | GeoJSON or STAC Item, single Polygon, any declared CRS (reprojected to lon/lat). A STAC `proj:code` is ignored.      |
+| `--cell-crs`    | (required)                         | Projected metre CRS of the grid and cubes, as an EPSG code, e.g. `EPSG:32611` (UTM 11N) or `EPSG:2056` (Swiss LV95). |
+| `--start-date`  | `None`                             | First window-end day, `YYYY-MM-DD`, inclusive. Needs `--end-date`.                                                   |
+| `--end-date`    | `None`                             | Last window-end day, `YYYY-MM-DD`, inclusive.                                                                        |
+| `--days`        | `None`                             | File of `YYYY-MM-DD` dates, one per line, no blank lines. Overrides `--start-date/--end-date`.                       |
+| `--tifs-folder` | `aoi_cubes`                        | Download folder **name** under `data/`.                                                                              |
+| `--out-csv`     | `configs/aoi_cubes/cube_cells.csv` | Where the cube CSV is written.                                                                                       |
+| `--mode`        | `url`                              | `url` (download) / `cloud` / `drive`. `url` is the hybrid default.                                                   |
+| `--max-workers` | `4`                                | Parallel download threads (`url` only). Keep low — GEE throttles.                                                    |
+| `--limit`       | `None`                             | Cap CSV rows for a smoke run.                                                                                        |
+| `--check-gcp`   | `False`                            | Skip already-exported tifs (needs a configured bucket).                                                              |
+| `--dry-run`     | `False`                            | Write the CSV only; do not touch Earth Engine.                                                                       |
+| `--yes`         | `False`                            | Export without the confirmation prompt above 1,000 cubes (non-interactive jobs).                                     |
 
 **Smoke first.** Verify the CSV before spending quota:
 
@@ -134,6 +136,7 @@ Key options:
 # CSV only, no download:
 uv run python scripts/developer_scripts/fortress_mountain_basin/build_aoi_cubes_gee_url.py \
   --aoi data/fortress_mountain_basin_aoi.geojson \
+  --cell-crs EPSG:32611 \
   --start-date 2025-04-01 --end-date 2025-04-01 \
   --tifs-folder fortress_smoke --out-csv configs/aoi_cubes/fortress_smoke.csv --dry-run
 
@@ -202,7 +205,7 @@ Key options:
 … --device cpu --batch-size 5 --limit-days 1
 ```
 
-Output: one `fsc_YYYYMMDD.tif` per day — a single-band float32 COG, EPSG:32611, 100 m px,
+Output: one `fsc_YYYYMMDD.tif` per day — a single-band float32 COG in the cell CRS, 100 m px,
 nodata −9999. For the Fortress AOI (25 cells over a 5×5 km area) each mosaic is 50×50 px.
 
 ## Worked example — Fortress Mountain Basin (verified run)
@@ -246,7 +249,7 @@ rows), but only 2025-04-01 to 04-03 were downloaded (75 cubes) and no FSC was pr
    dict is a frozen training-time constant, not fitted at inference.
 
 4. **Filename mismatch is handled by read-only symlinks.** The GEE exporter names cubes
-   `PR_{date}_{lat:.16f}_{lon:.16f}.tif_EPSG:32611.tif` (doubled extension), which the
+   `PR_{date}_{lat:.16f}_{lon:.16f}.tif_{crs}.tif` (doubled extension), which the
    loader cannot parse. Step 2 symlinks each cube (read-only, into a `TemporaryDirectory`
    deleted on exit) to a loader-parsable name whose lat/lon come **from the CSV**. No cube
    on disk is renamed or moved.
