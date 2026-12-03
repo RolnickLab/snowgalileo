@@ -72,14 +72,20 @@ app = typer.Typer(add_completion=False, help="Build AOI FSC cubes via the GEE UR
 #: The GeoJSON default CRS (RFC 7946): WGS84 lon/lat.
 _DEFAULT_GEOJSON_CRS: str = "EPSG:4326"
 
-#: Cell count above which the export asks for confirmation: 4x the 25-cell Fortress basin.
-#: GEE usage is limited, and a wrong or oversized AOI (e.g. the full Bow Valley) would spend
-#: it on thousands of cubes.
-GEE_CELL_WARNING_THRESHOLD: int = 100
+#: Measured cost per cube: 200 cubes on 2026-12-03 at --max-workers 4 (see
+#: docs/hybrid_inference_pipeline.md, "Cost: time and GEE quota").
+EECU_SECONDS_PER_CUBE: float = 15.0
+WALL_SECONDS_PER_CUBE: float = 10.0
 
-#: Day count above which the export asks for confirmation: one full month. Even a small AOI
-#: spends the GEE quota quickly over a long date range (25 cells x 365 days = 9125 cubes).
-GEE_DAY_WARNING_THRESHOLD: int = 31
+#: GEE noncommercial monthly quotas, per project.
+COMMUNITY_QUOTA_EECU_HOURS: float = 150.0
+CONTRIBUTOR_QUOTA_EECU_HOURS: float = 1000.0
+
+#: Cube count above which the export asks for confirmation: about 3 h of downloading and
+#: 4 EECU-h (3% of a Community quota).
+GEE_CUBE_WARNING_THRESHOLD: int = 1000
+
+_SECONDS_PER_HOUR: int = 3600
 
 
 def _load_aoi_geographic(aoi_path: Path) -> Polygon:
@@ -171,6 +177,13 @@ def main(
         bool,
         typer.Option(help="Only build/write the cube CSV; do not touch Earth Engine."),
     ] = False,
+    yes: Annotated[
+        bool,
+        typer.Option(
+            "--yes",
+            help="Export without asking, even above the cube threshold (non-interactive jobs).",
+        ),
+    ] = False,
 ) -> None:
     """Tile the AOI, emit the cube CSV, and (unless ``--dry-run``) download cubes via GEE."""
     if mode not in {"url", "cloud", "drive"}:
@@ -214,21 +227,29 @@ def main(
         cubes_to_export=len(frame),
     )
 
+    cube_count = len(frame)
+    wall_hours = cube_count * WALL_SECONDS_PER_CUBE / _SECONDS_PER_HOUR
+    eecu_hours = cube_count * EECU_SECONDS_PER_CUBE / _SECONDS_PER_HOUR
+    community_percent = 100 * eecu_hours / COMMUNITY_QUOTA_EECU_HOURS
+    contributor_percent = 100 * eecu_hours / CONTRIBUTOR_QUOTA_EECU_HOURS
+    typer.echo(
+        f"Estimate for {cube_count} cubes: ~{wall_hours:.1f} h of downloading (measured at "
+        f"--max-workers 4), ~{eecu_hours:.1f} EECU-h ({community_percent:.1f}% of a Community "
+        f"quota, {contributor_percent:.1f}% of a Contributor quota)."
+    )
+
     if dry_run:
         typer.echo(
-            f"[dry-run] Wrote {len(frame)} rows ({len(list_of_cells)} cells x {len(date_list)} days) "
+            f"[dry-run] Wrote {cube_count} rows ({len(list_of_cells)} cells x {len(date_list)} days) "
             f"to {out_csv}. No cubes downloaded."
         )
         return
 
-    too_many_cells = len(list_of_cells) > GEE_CELL_WARNING_THRESHOLD
-    too_many_days = len(date_list) > GEE_DAY_WARNING_THRESHOLD
-    if too_many_cells or too_many_days:
+    if cube_count > GEE_CUBE_WARNING_THRESHOLD and not yes:
         typer.echo(
-            f"WARNING: {len(frame)} cubes: {len(list_of_cells)} cells (threshold "
-            f"{GEE_CELL_WARNING_THRESHOLD}) over {len(date_list)} days (threshold "
-            f"{GEE_DAY_WARNING_THRESHOLD}). GEE usage is limited; check this size against "
-            "the GEE quota."
+            f"WARNING: {cube_count} cubes is over the {GEE_CUBE_WARNING_THRESHOLD}-cube threshold. "
+            "GEE usage is limited; check the estimate above against the project's quota. "
+            "Pass --yes to skip this prompt."
         )
         typer.confirm("Export these cubes from GEE?", abort=True)
 

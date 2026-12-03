@@ -126,6 +126,7 @@ Key options:
 | `--limit`       | `None`                             | Cap CSV rows for a smoke run.                                                                  |
 | `--check-gcp`   | `False`                            | Skip already-exported tifs (needs a configured bucket).                                        |
 | `--dry-run`     | `False`                            | Write the CSV only; do not touch Earth Engine.                                                 |
+| `--yes`         | `False`                            | Export without the confirmation prompt above 1,000 cubes (non-interactive jobs).               |
 
 **Smoke first.** Verify the CSV before spending quota:
 
@@ -139,6 +140,36 @@ uv run python scripts/developer_scripts/fortress_mountain_basin/build_aoi_cubes_
 # then one real cube:
 … --start-date 2025-04-01 --end-date 2025-04-01 --tifs-folder fortress_smoke --limit 1
 ```
+
+### Cost: time and GEE quota
+
+A run exports `cells × dates` cubes. Measured on 2026-12-03 over 200 cubes (Valais AOI,
+EPSG:2056, window ends 2026-02-15 and 2026-02-16, `--max-workers 4`):
+
+| Measure     | Per cube   | Per 1,000 cubes |
+| ----------- | ---------- | --------------- |
+| Wall time   | ~10 s      | ~2.8 h          |
+| GEE compute | ~15 EECU-s | ~4.2 EECU-h     |
+
+Cost grows linearly with cube count (50- and 150-cube runs: 14 and 15 EECU-s per cube).
+
+GEE noncommercial quotas apply per project and reset on the 1st of each month:
+
+| Tier        | Monthly quota | Cubes per month |
+| ----------- | ------------- | --------------- |
+| Community   | 150 EECU-h    | ~36,000         |
+| Contributor | 1,000 EECU-h  | ~240,000        |
+
+Example: the Valais AOI tiles to 1,254 cells, so one date is ~3.5 h and ~5.2 EECU-h
+(3.5% of a Community quota, 0.5% of a Contributor quota). On large runs wall time, not
+quota, is the limit.
+
+Every run prints this estimate for its cube count. Above 1,000 cubes the export asks for
+confirmation first; pass `--yes` to skip it in a non-interactive job.
+
+Cost per cube grows with the number of scenes in each 8-day window, so expect variation
+between seasons and regions. The GEE console's usage figures lag by several minutes or
+more.
 
 ## Step 2 — run inference
 

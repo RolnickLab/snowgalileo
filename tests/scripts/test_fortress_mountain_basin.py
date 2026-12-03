@@ -171,55 +171,62 @@ def test_build_requires_cell_crs(build_script: ModuleType, tmp_path: Path) -> No
     assert not out_csv.exists()
 
 
-# --- GEE size guard (grid_crs stage 01) -------------------------------------- #
+# --- GEE size guard ------------------------------------------------------------ #
+
+# 217 cells x 5 days = 1085 cubes, over the 1000-cube threshold.
+_OVER_THRESHOLD_END_DATE = "2025-04-05"
 
 
-def test_gee_guard_aborts_large_aoi_when_declined(
+def test_gee_guard_aborts_over_threshold_when_declined(
     build_script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Above the threshold, a 'no' stops the run before Earth Engine is touched."""
+    """Over the cube threshold, a 'no' stops the run before Earth Engine is touched."""
     aoi = _write_aoi(tmp_path / "aoi.geojson", _LARGE_AOI)
     n_cells = len(tile_aoi_to_cells(box(*_LARGE_AOI), crs="EPSG:32611"))
-    assert n_cells > build_script.GEE_CELL_WARNING_THRESHOLD
+    n_cubes = n_cells * 5
+    assert n_cubes > build_script.GEE_CUBE_WARNING_THRESHOLD
     exporter = MagicMock()
     monkeypatch.setattr(build_script, "EarthEngineExporterEval", exporter)
 
-    code, output = _run_build(
-        module=build_script, aoi=aoi, out_csv=tmp_path / "cubes.csv", user_input="n\n"
-    )
-
-    assert code != 0
-    assert str(n_cells) in output
-    assert "GEE" in output
-    exporter.assert_not_called()
-
-
-def test_gee_guard_aborts_long_date_range_when_declined(
-    build_script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A small AOI over more than a month still asks, and a 'no' stops before Earth Engine."""
-    aoi = _write_aoi(tmp_path / "aoi.geojson", _SMALL_AOI)
-    exporter = MagicMock()
-    monkeypatch.setattr(build_script, "EarthEngineExporterEval", exporter)
-
-    # 2025-04-01..2025-05-02 is 32 days, one over the threshold.
     code, output = _run_build(
         module=build_script,
         aoi=aoi,
         out_csv=tmp_path / "cubes.csv",
-        end_date="2025-05-02",
+        end_date=_OVER_THRESHOLD_END_DATE,
         user_input="n\n",
     )
 
     assert code != 0
-    assert "32 days" in output
+    assert "WARNING" in output
+    assert str(n_cubes) in output
     exporter.assert_not_called()
 
 
-def test_gee_guard_silent_for_one_month(
+def test_gee_guard_yes_skips_prompt(
     build_script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Exactly the threshold (31 days) on a small AOI exports without a prompt."""
+    """--yes exports over the threshold without reading stdin (non-interactive jobs)."""
+    aoi = _write_aoi(tmp_path / "aoi.geojson", _LARGE_AOI)
+    exporter = MagicMock()
+    monkeypatch.setattr(build_script, "EarthEngineExporterEval", exporter)
+
+    code, output = _run_build(
+        module=build_script,
+        aoi=aoi,
+        out_csv=tmp_path / "cubes.csv",
+        end_date=_OVER_THRESHOLD_END_DATE,
+        extra=["--yes"],
+    )
+
+    assert code == 0
+    assert "WARNING" not in output
+    exporter.assert_called_once()
+
+
+def test_gee_guard_silent_under_threshold(
+    build_script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A small AOI over a month (16 cells x 31 days) exports without a prompt."""
     aoi = _write_aoi(tmp_path / "aoi.geojson", _SMALL_AOI)
     exporter = MagicMock()
     monkeypatch.setattr(build_script, "EarthEngineExporterEval", exporter)
@@ -229,37 +236,27 @@ def test_gee_guard_silent_for_one_month(
     )
 
     assert code == 0
-    assert "GEE" not in output
+    assert "WARNING" not in output
     exporter.assert_called_once()
 
 
-def test_gee_guard_skipped_on_dry_run(
+def test_dry_run_prints_estimate_without_prompt(
     build_script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """--dry-run never calls Earth Engine, so it never asks."""
+    """--dry-run prints the cost estimate and never asks, even over the threshold."""
     aoi = _write_aoi(tmp_path / "aoi.geojson", _LARGE_AOI)
     monkeypatch.setattr(build_script, "EarthEngineExporterEval", MagicMock())
     out_csv = tmp_path / "cubes.csv"
 
-    code, output = _run_build(module=build_script, aoi=aoi, out_csv=out_csv, extra=["--dry-run"])
+    code, output = _run_build(
+        module=build_script,
+        aoi=aoi,
+        out_csv=out_csv,
+        end_date=_OVER_THRESHOLD_END_DATE,
+        extra=["--dry-run"],
+    )
 
     assert code == 0
     assert out_csv.exists()
-    assert "GEE" not in output
-
-
-def test_gee_guard_silent_for_small_aoi(
-    build_script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A Fortress-sized AOI exports without a prompt."""
-    aoi = _write_aoi(tmp_path / "aoi.geojson", _SMALL_AOI)
-    n_cells = len(tile_aoi_to_cells(box(*_SMALL_AOI), crs="EPSG:32611"))
-    assert n_cells <= build_script.GEE_CELL_WARNING_THRESHOLD
-    exporter = MagicMock()
-    monkeypatch.setattr(build_script, "EarthEngineExporterEval", exporter)
-
-    code, output = _run_build(module=build_script, aoi=aoi, out_csv=tmp_path / "cubes.csv")
-
-    assert code == 0
-    assert "GEE" not in output
-    exporter.assert_called_once()
+    assert "EECU-h" in output
+    assert "WARNING" not in output

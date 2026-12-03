@@ -1,0 +1,83 @@
+{
+    "stac_version": "1.0.0",
+    "id": "AOI1_FSM_202009010500",
+    "type": "Feature",
+    "bbox": [
+        6.919373697916322,
+        46.088574379315276,
+        7.406972010556937,
+        46.38121484349599
+    ],
+    "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+            [
+                [
+                    6.922153135412695,
+                    46.088574379315276
+                ],
+                [
+                    7.406972010556937,
+                    46.089757746467086
+                ],
+                [
+                    7.4067968846408405,
+                    46.38121484349599
+                ],
+                [
+                    6.919373697916322,
+                    46.38002516174777
+                ],
+                [
+                    6.922153135412695,
+                    46.088574379315276
+                ]
+            ]
+        ]
+    },
+    "properties": {
+        "datetime": "2020-09-01T05:00:00",
+        "description": "AOI1_FSM_202009010500",
+        "long_name": "AOI1_FSM_202009010500",
+        "proj:code": "EPSG:2056",
+        "proj:wkt2": "PROJCS[\"CH1903+ / LV95\",GEOGCS[\"CH1903+\",DATUM[\"CH1903+\",SPHEROID[\"Bessel 1841\",6377397.155,299.1528128,AUTHORITY[\"EPSG\",\"7004\"]],AUTHORITY[\"EPSG\",\"6150\"]],PRIMEM[\"Greenwich\",0,AUTHORITY[\"EPSG\",\"8901\"]],UNIT[\"degree\",0.0174532925199433,AUTHORITY[\"EPSG\",\"9122\"]],AUTHORITY[\"EPSG\",\"4150\"]],PROJECTION[\"Hotine_Oblique_Mercator_Azimuth_Center\"],PARAMETER[\"latitude_of_center\",46.9524055555556],PARAMETER[\"longitude_of_center\",7.43958333333333],PARAMETER[\"azimuth\",90],PARAMETER[\"rectified_grid_angle\",90],PARAMETER[\"scale_factor\",1],PARAMETER[\"false_easting\",2600000],PARAMETER[\"false_northing\",1200000],UNIT[\"metre\",1,AUTHORITY[\"EPSG\",\"9001\"]],AXIS[\"Easting\",EAST],AXIS[\"Northing\",NORTH],AUTHORITY[\"EPSG\",\"2056\"]]",
+        "proj:shape": [
+            324,
+            375
+        ]
+    },
+    "assets": {
+        "RED": {
+            "href": "NETCDF:\"/dss/dsstbyfs02/pn49ci/pn49ci-dss-0013/snow_model/restructured/AOI1/FSM/2020/AOI1_FSM_202009010500.NC\":RED",
+            "type": "application/netcdf",
+            "title": "total horizontal snow redistribution",
+            "roles": [
+                "data"
+            ]
+        },
+        "ROM": {
+            "href": "NETCDF:\"/dss/dsstbyfs02/pn49ci/pn49ci-dss-0013/snow_model/restructured/AOI1/FSM/2020/AOI1_FSM_202009010500.NC\":ROM",
+            "type": "application/netcdf",
+            "title": "runoff from snow",
+            "roles": [
+                "data"
+            ]
+        },
+        "SNF_FSM": {
+            "href": "NETCDF:\"/dss/dsstbyfs02/pn49ci/pn49ci-dss-0013/snow_model/restructured/AOI1/FSM/2020/AOI1_FSM_202009010500.NC\":SNF",
+            "type": "application/netcdf",
+            "title": "snowfall",
+            "roles": [
+                "data"
+            ]
+        }
+    },
+    "links": [
+        {
+            "rel": "self",
+            "href": "/dss/dsstbyfs02/pn49ci/pn49ci-dss-0013/snow_model/restructured/AOI1/FSM/2020/AOI1_FSM_202009010500.json",
+            "type": "application/json",
+            "title": "Self-link to STAC metadata"
+        }
+    ]
+}
