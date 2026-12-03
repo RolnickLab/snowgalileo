@@ -17,7 +17,7 @@ import structlog
 from shapely import wkt as shapely_wkt
 
 from snow_galileo.data.local_sources.clip.footprints import sentinel_safe_footprint
-from snow_galileo.data.local_sources.clip.settings import load_aoi_polygon
+from snow_galileo.data.local_sources.grid import load_aoi_polygon
 from snow_galileo.data.local_sources.paths import LocalPaths
 from snow_galileo.data.local_sources.s1_snap import (
     _MIN_EXTENT_RATIO,

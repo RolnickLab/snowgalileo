@@ -40,7 +40,8 @@ import typer
 
 from snow_galileo.data.local_sources.clip.manifest import ManifestRow, write_manifest
 from snow_galileo.data.local_sources.clip.orchestrator import SOURCES, clip_one_source
-from snow_galileo.data.local_sources.clip.settings import ClipSettings, load_aoi_polygon
+from snow_galileo.data.local_sources.clip.settings import ClipSettings
+from snow_galileo.data.local_sources.grid import load_aoi_polygon
 from snow_galileo.data.local_sources.paths import LocalPaths
 from snow_galileo.data.local_sources.s1_snap import (
     _DEFAULT_GPT,

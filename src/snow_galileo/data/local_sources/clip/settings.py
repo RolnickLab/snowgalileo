@@ -1,4 +1,4 @@
-"""Configuration and AOI loading for the clip stage.
+"""Configuration for the clip stage.
 
 All thresholds are pydantic-settings fields (env-overridable via the ``CLIP_``
 prefix), never magic numbers scattered in the clip routines.
@@ -6,13 +6,10 @@ prefix), never magic numbers scattered in the clip routines.
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import Annotated
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from shapely.geometry import Polygon, shape
 
 #: Authoritative geographic CRS of ``data/bow_valley_inference_aoi.geojson`` and of every footprint
 #: comparison performed by the gate.
@@ -54,36 +51,3 @@ class ClipSettings(BaseSettings):
     require_valid_pixels: bool = True
     swath_buffer_pixels: Annotated[int, Field(ge=0)] = 10
     era5_pad_degrees: Annotated[float, Field(ge=0.1)] = 0.15
-
-
-def load_aoi_polygon(aoi_path: Path) -> Polygon:
-    """Load the authoritative AOI polygon from a GeoJSON file.
-
-    Args:
-        aoi_path: Path to ``data/bow_valley_inference_aoi.geojson`` (EPSG:4326, single Polygon
-            feature).
-
-    Returns:
-        The AOI as a shapely ``Polygon`` in EPSG:4326.
-
-    Raises:
-        FileNotFoundError: If ``aoi_path`` does not exist.
-        ValueError: If the file has no features or the first geometry is not a
-            Polygon.
-    """
-    if not aoi_path.exists():
-        raise FileNotFoundError(f"AOI file not found: {aoi_path}")
-
-    geojson = json.loads(aoi_path.read_text())
-    features = geojson.get("features", [])
-    if not features:
-        raise ValueError(f"No features in AOI GeoJSON: {aoi_path}")
-
-    geom = features[0].get("geometry")
-    if geom is None or geom.get("type") != "Polygon":
-        raise ValueError(f"AOI first feature must be a Polygon: {aoi_path}")
-
-    polygon = shape(geom)
-    if not isinstance(polygon, Polygon):
-        raise ValueError(f"AOI geometry did not resolve to a Polygon: {aoi_path}")
-    return polygon

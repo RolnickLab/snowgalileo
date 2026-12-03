@@ -26,7 +26,8 @@ from snow_galileo.data.local_sources.clip.gate import (
     geodesic_area_km2,
 )
 from snow_galileo.data.local_sources.clip.gdal_io import _parse_grid_band
-from snow_galileo.data.local_sources.clip.settings import ClipSettings, load_aoi_polygon
+from snow_galileo.data.local_sources.clip.settings import ClipSettings
+from snow_galileo.data.local_sources.grid import load_aoi_polygon
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 

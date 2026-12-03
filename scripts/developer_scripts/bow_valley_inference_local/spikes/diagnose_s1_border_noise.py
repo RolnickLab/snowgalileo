@@ -29,7 +29,7 @@ from pathlib import Path
 import rasterio
 import structlog
 
-from snow_galileo.data.local_sources.clip.settings import load_aoi_polygon
+from snow_galileo.data.local_sources.grid import load_aoi_polygon
 from snow_galileo.data.local_sources.paths import LocalPaths, resolve_existing_path
 from snow_galileo.data.local_sources.s1_snap import (
     _DEFAULT_GPT,

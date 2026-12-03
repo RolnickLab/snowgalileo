@@ -27,7 +27,7 @@ from shapely.geometry import Polygon
 
 from snow_galileo.data.local_sources.clip.footprints import sentinel_safe_footprint
 from snow_galileo.data.local_sources.clip.manifest import read_manifest
-from snow_galileo.data.local_sources.clip.settings import load_aoi_polygon
+from snow_galileo.data.local_sources.grid import load_aoi_polygon
 from snow_galileo.data.local_sources.paths import LocalPaths
 from snow_galileo.data.local_sources.s1_snap import _aoi_intersects_footprint, cache_tif_name
 
