@@ -30,7 +30,7 @@ before inferring.
 
 ## 3. Constraints
 
-- Cube bytes must not change (no adapter/exporter logic edits; `CACHE_VERSION` untouched).
+- Cube bytes must not change (no adapter or cube-assembly edits; `CACHE_VERSION` untouched).
 - Cache clearing stays parent-only; day-frontier pruning (`prune_before_day`) must still run
   once per day before that day's pool, now in `03`.
 - `mode_b_inset_m` is load-bearing for matching cubes on disk; the run file that built the
@@ -71,6 +71,9 @@ before inferring.
   file).
 - Tests: move/adapt driver tests that exercised fused export; add a test that `03` prunes
   once per day before export.
+- Also fixed here (pre-existing, user decision): atomic cube writes (`.partial/` + rename) and
+  `prune_before_day` rescanning the cache dir so it fires mid-run. Details in
+  `01-split-build-infer/DESIGN.md`.
 
 ## 6. Stage Contracts
 
@@ -109,6 +112,11 @@ before inferring.
   `grid.load_cells` ignores it and the window comes from `CubeSettings`. Inference-grade GEE
   cubes need degree filenames, so the hybrid pipeline uses `build_cube_dataframe_for_gee_utm`.
   The committed `cube_cells.csv` carries 53 days vs `cube.yaml`'s 21, harmlessly.
+- 2026-12-03: Stage 01 driver takes `cube_source: PrebuiltCubeSource | LocalSourceExporter`
+  (no Protocol); `export_workers` moves to `CubeSettings`; regression is 04 over existing
+  `test_run/cubes` plus a 200-cell 03 rebuild, both byte-compared.
+- 2026-12-03: Cache prune never fired within a run (parent index was a startup snapshot;
+  `full_run2.log`: 10 days, 0 prunes). Fixed in stage 01, along with non-atomic cube writes.
 - 2026-12-03: Precedence becomes defaults < env < file < CLI (user decision). This inverts
   today's env-over-file order (`settings_customise_sources`). Breaks: `test_env_override` in
   `tests/test_local_sources/test_cube_settings.py` (asserts env beats YAML), and
