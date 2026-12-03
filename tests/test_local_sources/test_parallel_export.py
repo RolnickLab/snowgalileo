@@ -12,13 +12,18 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 from snow_galileo.data.local_sources import parallel_export
 from snow_galileo.data.local_sources.base import GridCell
 from snow_galileo.data.local_sources.parallel_export import (
     _init_worker,
     _resolve_workers,
+    _worker_exporter,
     export_cells_parallel,
 )
+
+_CRS = "EPSG:32611"
 
 _CELL_M = 1_000.0
 _BASE_X = 450_000.0
@@ -33,6 +38,7 @@ def _cell(cell_id: int, col: int) -> GridCell:
         min_y=_BASE_Y - _CELL_M,
         max_x=min_x + _CELL_M,
         max_y=_BASE_Y,
+        crs=_CRS,
     )
 
 
@@ -56,8 +62,14 @@ def test_empty_grid_is_noop(tmp_path: Path) -> None:
     assert out == []
 
 
-def test_serial_path_writes_all_cubes(tmp_path: Path) -> None:
-    """``workers=1`` exports every cell serially (placeholder exporter, no archive)."""
+def test_serial_path_writes_all_cubes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``workers=1`` exports every cell serially and leaves the worker globals untouched.
+
+    The serial path runs in the caller's process: setting the worker global there would
+    keep a second exporter (and cube cache) alive after the call.
+    """
+    monkeypatch.setattr(parallel_export, "_WORKER_EXPORTER_FACTORY", None)
+    monkeypatch.setattr(parallel_export, "_WORKER_EXPORTER", None)
     cubes = tmp_path / "cubes"
     grid = [_cell(0, 0), _cell(1, 1), _cell(2, 2)]
     out = export_cells_parallel(
@@ -70,6 +82,8 @@ def test_serial_path_writes_all_cubes(tmp_path: Path) -> None:
     )
     assert len(out) == len(grid)
     assert all(p.exists() and p.name.startswith("PR_") for p in out)
+    assert parallel_export._WORKER_EXPORTER_FACTORY is None
+    assert parallel_export._WORKER_EXPORTER is None
 
 
 def test_parallel_path_writes_all_cubes(tmp_path: Path) -> None:
@@ -108,16 +122,43 @@ def test_init_worker_threads_cache_into_exporter(tmp_path: Path) -> None:
         tmp_path / "cube_cache",
         1234,
     )
-    exp = parallel_export._WORKER_EXPORTER
-    assert exp is not None
+    exp = _worker_exporter()
     assert isinstance(exp._cache, CubeCache)
     assert exp._cache.max_entries == 1234
     assert exp._cache.root == tmp_path / "cube_cache"
 
     # No cache dir → no cache (behaviour-identical to pre-step-3).
     _init_worker(tmp_path / "cubes", tmp_path / "arch", False, False, None, 1234)
-    exp2 = parallel_export._WORKER_EXPORTER
-    assert exp2 is not None and exp2._cache is None
+    exp2 = _worker_exporter()
+    assert exp2._cache is None
+
+
+def test_worker_exporter_construction_error_raises_in_task(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failing exporter build raises from the task, never from the pool initializer.
+
+    An initializer error breaks the whole pool (``BrokenProcessPool``) and hides the
+    cause on the worker's stderr; raising in the task surfaces it via ``Future.result()``.
+    """
+
+    def _failing_exporter(**_kwargs: object) -> None:
+        raise ValueError("bad archive config")
+
+    monkeypatch.setattr(parallel_export, "LocalSourceExporter", _failing_exporter)
+    _init_worker(tmp_path / "cubes", tmp_path / "arch", True, False, None, 10)
+
+    with pytest.raises(ValueError, match="bad archive config"):
+        _worker_exporter()
+
+
+def test_worker_exporter_uninitialized_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Using the worker exporter without the initializer fails loud, even under ``-O``."""
+    monkeypatch.setattr(parallel_export, "_WORKER_EXPORTER_FACTORY", None)
+    monkeypatch.setattr(parallel_export, "_WORKER_EXPORTER", None)
+
+    with pytest.raises(RuntimeError, match="not initialized"):
+        _worker_exporter()
 
 
 def test_init_worker_never_clears_an_existing_cache(tmp_path: Path) -> None:
@@ -143,6 +184,7 @@ def test_init_worker_never_clears_an_existing_cache(tmp_path: Path) -> None:
     assert len(list(cache_root.rglob("*.npz"))) == 1
 
     _init_worker(tmp_path / "cubes", tmp_path / "arch", False, False, cache_root, 100)
+    _worker_exporter()
 
     # Entry survived — the worker reused, did not clear.
     assert len(list(cache_root.rglob("*.npz"))) == 1

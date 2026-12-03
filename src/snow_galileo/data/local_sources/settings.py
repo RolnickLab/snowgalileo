@@ -23,7 +23,7 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -31,7 +31,7 @@ from pydantic_settings import (
     YamlConfigSettingsSource,
 )
 
-from snow_galileo.data.local_sources.paths import LocalPaths
+from snow_galileo.data.local_sources.paths import REPO_ROOT, LocalPaths, anchor_to_repo_root
 
 _PATHS = LocalPaths()
 
@@ -49,14 +49,22 @@ class CubeSettings(BaseSettings):
         archive_root: The **clipped** archive every adapter reads (FR-6).
         processing_root: Stage-2 write-root; all subdirs derive from it.
         mode: Sweep mode — ``"A"`` (in-AOI sample cells) or ``"B"`` (tile the AOI).
+        cube_cells_csv: Cells CSV the mode-A grid is built from (geometry only; the
+            :data:`~snow_galileo.data.local_sources.grid.CUBE_CSV_COLUMNS` dialect).
+            **Required in mode A**, unused in mode B — hence no default: a mode-A
+            config must name its own cell list rather than inherit someone else's.
+        aoi_path: AOI polygon for this run. Defaults to the deployment-wide
+            :pyattr:`~snow_galileo.data.local_sources.paths.LocalPaths.aoi_path`;
+            override per run to sweep a different region. **Required in mode B**
+            (it is what gets tiled); in mode A it only *filters* the CSV cells.
         mode_b_inset_m: Mode B only — erode the AOI inward by this many metres
             (negative polygon buffer) before tiling, dropping a border ring of that
             width. ``0`` (default) tiles the full AOI; e.g. ``10000`` drops a 10 km
             edge. Ignored in mode A.
         window_start: First inference day (inclusive).
         window_end: Last inference day (inclusive).
-        cell_crs: Per-cell target CRS — UTM 11N (matches the GEE reference
-            patches; see ``docs/agents/KNOWLEDGE.md``).
+        cell_crs: Grid CRS passed to ``build_grid``. Mode A accepts only
+            ``EPSG:32611``; mode B tiles in it.
         cache_max_entries: FIFO cap on the per-(modality, cell, day) ``.npz`` cache.
     """
 
@@ -65,11 +73,21 @@ class CubeSettings(BaseSettings):
     archive_root: Path = _PATHS.clipped_root
     processing_root: Path = _PATHS.processing_root
     mode: SweepMode = "A"
+    cube_cells_csv: Path | None = None
+    aoi_path: Path = _PATHS.aoi_path
     mode_b_inset_m: Annotated[float, Field(ge=0)] = 0.0
     window_start: date = DEFAULT_WINDOW_START
     window_end: date = DEFAULT_WINDOW_END
     cell_crs: str = "EPSG:32611"
     cache_max_entries: Annotated[int, Field(gt=0)] = 200_000
+
+    @field_validator("archive_root", "processing_root", "cube_cells_csv", "aoi_path", mode="after")
+    @classmethod
+    def _anchor_to_repo_root(cls, value: Path | None) -> Path | None:
+        # Relative paths in cube.yaml / CUBE_* env are repo-relative, not CWD-relative.
+        if value is None:
+            return None
+        return anchor_to_repo_root(value)
 
     # --- derived Stage-2 subdirs (each process writes only its own) --------- #
 
@@ -143,8 +161,8 @@ class CubeSettings(BaseSettings):
 #: Default finetuned ``EncoderWithHead`` checkpoint (Q6 — real weights on disk; see
 #: ``docs/agents/KNOWLEDGE.md`` / memory ``snowgalileo-checkpoints-available``). Overridable
 #: via ``inference.yaml`` / ``INFER_CHECKPOINT``; existence is validated at run time, not import.
-DEFAULT_CHECKPOINT = Path(
-    "logging_checkpoints/snowgalileo_finetune/clear_pretrained_20_216tcxve.pth"
+DEFAULT_CHECKPOINT = (
+    REPO_ROOT / "logging_checkpoints/snowgalileo_finetune/clear_pretrained_20_216tcxve.pth"
 )
 
 #: Default eval config (``configs/eval/``) — drives encoder size token, ``sigmoid_slope``,
@@ -190,6 +208,14 @@ class InferenceSettings(BaseSettings):
     device: str = "cpu"
     out_dir: Path | None = None
     export_workers: Annotated[int, Field(gt=0)] = 8
+
+    @field_validator("checkpoint", "out_dir", mode="after")
+    @classmethod
+    def _anchor_to_repo_root(cls, value: Path | None) -> Path | None:
+        # Relative paths in inference.yaml / INFER_* env are repo-relative, not CWD-relative.
+        if value is None:
+            return None
+        return anchor_to_repo_root(value)
 
     @classmethod
     def settings_customise_sources(

@@ -11,7 +11,7 @@ folder-driven ``__init__`` is isolated in :mod:`snow_galileo.inference._loader_b
 Modules:
 - :mod:`~snow_galileo.inference.model` — :func:`build_model` (checkpoint -> ready ``EncoderWithHead``).
 - :mod:`~snow_galileo.inference.windows` — sliding 8-day window + inference-day enumeration.
-- :mod:`~snow_galileo.inference.mosaic` — :class:`DailyMosaicWriter` (per-day FSC COG, UTM 11N).
+- :mod:`~snow_galileo.inference.mosaic` — :class:`DailyMosaicWriter` (per-day FSC COG, in the grid's CRS).
 - :mod:`~snow_galileo.inference.driver` — :class:`InferenceGridDriver` (per-cell export → encoder → mosaic).
 - :mod:`~snow_galileo.inference._loader_bridge` — read-only shim onto the unchanged loader.
 """

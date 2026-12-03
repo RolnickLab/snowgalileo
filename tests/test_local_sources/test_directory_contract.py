@@ -32,6 +32,8 @@ from snow_galileo.data.config import NO_DATA_VALUE
 from snow_galileo.data.local_sources.base import GridCell
 from snow_galileo.data.local_sources.paths import LocalPaths
 
+_CRS = "EPSG:32611"
+
 # A 1 km UTM cell (matches the inference-driver test helpers).
 _CELL_M = 1_000.0
 _BASE_X = 450_000.0
@@ -48,6 +50,7 @@ def _cell(cell_id: int, col: int, row: int) -> GridCell:
         min_y=max_y - _CELL_M,
         max_x=min_x + _CELL_M,
         max_y=max_y,
+        crs=_CRS,
     )
 
 

@@ -1,16 +1,14 @@
-"""Shared scene-source ops: per-pixel coalesce + cross-tile mosaic (TASK-012/013).
+"""Shared scene-source ops: windowed read, per-pixel coalesce, cross-tile mosaic.
 
-Scene/granule sources (Landsat tars, Sentinel-2 SAFE zips) share the same three-step
-band assembly once a single band is read into a native-grid array:
+Scene/granule adapters (Landsat, Sentinel-2, Sentinel-1) use the subset they need:
 
-1. **Coalesce** same-(tile, date) products per pixel — first valid wins, deterministic
-   latest-processing-time order, a valid-pixel *union* (never an average).
-2. **Mosaic** across tiles in their native CRS.
-3. (the caller then reprojects the mosaic onto the cell grid.)
+1. **Window** the band read to the cell footprint (:func:`cell_window`).
+2. **Coalesce** same-(tile, date) products per pixel (:func:`coalesce_tile`): first valid
+   wins, latest-processing-time order, a valid-pixel union (never an average).
+3. **Mosaic** across tiles in their native CRS (:func:`mosaic_tiles`), or mosaic and
+   reproject onto the cell grid across mixed UTM zones (:func:`mosaic_to_cell`).
 
-This module factors those two source-agnostic steps out of the per-source adapters so
-``landsat.py`` and ``s2.py`` cannot drift. The per-source read (tar+MTL→TOA vs JP2−1000)
-stays in each adapter; this module never touches I/O.
+Source-specific decoding (tar+MTL to TOA, JP2 offset, SNAP dB) stays in each adapter.
 """
 
 from __future__ import annotations
@@ -52,7 +50,7 @@ def cell_window(ds: rasterio.io.DatasetReader, cell: GridCell) -> Window | None:
 
     Args:
         ds: An open rasterio dataset for one source band (native CRS/transform).
-        cell: The target grid cell (its ``polygon`` is in :data:`CELL_TARGET_CRS`).
+        cell: The target grid cell (its ``polygon`` is in ``cell.crs``).
 
     Returns:
         A clamped :class:`rasterio.windows.Window`, or ``None`` if the cell footprint

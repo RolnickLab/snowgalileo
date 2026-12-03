@@ -25,7 +25,9 @@ from __future__ import annotations
 import datetime
 from pathlib import Path
 
+import rasterio
 import structlog
+from rasterio.crs import CRS
 
 from snow_galileo.data.local_sources.base import GridCell
 from snow_galileo.data.local_sources.layout import build_cube_filename, cell_centre_lat_lon
@@ -35,6 +37,30 @@ logger = structlog.get_logger(__name__)
 
 class CubeNotFoundError(FileNotFoundError):
     """A cube for a requested ``(cell, day)`` is absent from the cube directory."""
+
+
+def check_cube_crs(*, cube: Path, crs: str) -> None:
+    """Fail loudly if a cube's header CRS is not ``crs``.
+
+    Cubes on disk may come from another run or another pipeline (GEE). The mosaic places
+    each cell's patch by pixel offset in the grid's CRS and never reprojects, so a cube in
+    another CRS would yield a plausible mosaic at the wrong place on Earth.
+
+    Args:
+        cube: The cube to check (only its header is read).
+        crs: The CRS of the cell the cube is read for, e.g. ``EPSG:32611``.
+
+    Raises:
+        ValueError: If the cube's CRS differs from ``crs``.
+    """
+    expected = CRS.from_user_input(crs)
+    with rasterio.open(cube) as src:
+        actual = src.crs
+    if actual != expected:
+        raise ValueError(
+            f"Cube {cube.name} is in {actual}, but its cell is in {expected.to_string()}. "
+            "Rebuild the cubes for this grid."
+        )
 
 
 class PrebuiltCubeSource:
@@ -100,6 +126,7 @@ class PrebuiltCubeSource:
         Raises:
             CubeNotFoundError: If the cube is absent. Callers pre-flight with
                 :meth:`missing`, so reaching this means the directory changed mid-run.
+            ValueError: If the cube's CRS is not the cell's (see :func:`check_cube_crs`).
         """
         cube = self.cube_dir / self.cube_name(cell=cell, window_end=window_end)
         if not cube.exists():
@@ -107,4 +134,5 @@ class PrebuiltCubeSource:
                 f"No prebuilt cube {cube.name} in {self.cube_dir} "
                 f"(cell {cell.cell_id}, day {window_end.isoformat()})."
             )
+        check_cube_crs(cube=cube, crs=cell.crs)
         return cube

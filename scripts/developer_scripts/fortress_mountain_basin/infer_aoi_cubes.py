@@ -17,7 +17,7 @@ deterministically, never globbed or parsed), and the cell centre in true degrees
 re-tiling happens here, so the grid cannot drift from the one the cubes were built on.
 
 **Why the symlinks.** The GEE exporter names cubes
-``PR_{date}_{lat:.16f}_{lon:.16f}.tif_EPSG:32611.tif`` (two layers each append an
+``PR_{date}_{lat:.16f}_{lon:.16f}.tif_{crs}.tif`` (two layers each append an
 extension). The unchanged loader — :meth:`LandsatEvalDataset._tif_to_array` — parses the
 cell centre straight out of the filename (``float(stem.split("_")[3])``) to build the
 model's cartesian location channels, and that stray ``.tif`` makes the parse raise
@@ -27,9 +27,9 @@ symlinked, read-only, to a loader-parsable name whose lat/lon come **from the CS
 symlinks live in a temp dir and are deleted on exit; no cube on disk is renamed or moved.
 
 Example:
-    uv run python scripts/developer_scripts/infer_aoi_cubes.py \\
-            --cube-csv configs/aoi_cubes/cube_cells.csv \\
-        --cube-dir data/aoi_cubes \\
+    uv run python scripts/developer_scripts/fortress_mountain_basin/infer_aoi_cubes.py \\
+        --cube-csv configs/fortress_basin/cube_cells.csv \\
+        --cube-dir data/fortress_mountain_basin \\
         --out-dir data/outputs/fortress_fsc
 """
 
@@ -49,7 +49,8 @@ import torch
 import typer
 from einops import rearrange
 
-from snow_galileo.data.local_sources.base import CELL_TARGET_CRS, CELL_TARGET_PX, GridCell
+from snow_galileo.data.local_sources.base import CELL_TARGET_PX, GridCell
+from snow_galileo.data.local_sources.grid import normalize_grid_crs
 from snow_galileo.data.local_sources.settings import InferenceSettings
 from snow_galileo.fsc.patch_predict import EncoderWithHead
 from snow_galileo.inference._loader_bridge import (
@@ -58,6 +59,7 @@ from snow_galileo.inference._loader_bridge import (
 )
 from snow_galileo.inference.model import build_model
 from snow_galileo.inference.mosaic import DEFAULT_FSC_PX_PER_CELL, DailyMosaicWriter
+from snow_galileo.inference.prebuilt import check_cube_crs
 
 logger = structlog.get_logger(__name__)
 
@@ -82,45 +84,54 @@ _REQUIRED_COLUMNS: tuple[str, ...] = (
 )
 
 
-def _load_cube_csv(cube_csv: Path) -> pd.DataFrame:
+def _load_cube_csv(cube_csv: Path) -> tuple[pd.DataFrame, str]:
     """Read and validate the cube CSV emitted by the build step.
 
     Args:
         cube_csv: Path to the CSV written by ``build_aoi_cubes_gee_url.py``.
 
     Returns:
-        The frame, with ``date`` parsed to :class:`datetime.date`.
+        The frame, with ``date`` parsed to :class:`datetime.date`, and the grid CRS
+        (the CSV's single ``crs`` value, normalized).
 
     Raises:
-        ValueError: If a required column is missing, or a row's CRS is not the cell CRS
+        ValueError: If a required column is missing, if there are no rows, if the rows
+            carry more than one CRS
             (the mosaic writer places blocks by integer offset and never reprojects, so a
-            foreign CRS would be silently misplaced).
+            second CRS would be silently misplaced), or if the CRS is not a projected
+            metre CRS.
     """
     frame = pd.read_csv(cube_csv)
 
     missing = [column for column in _REQUIRED_COLUMNS if column not in frame.columns]
     if missing:
         raise ValueError(f"Cube CSV {cube_csv} is missing column(s) {missing}.")
+    if frame.empty:
+        raise ValueError(f"Cube CSV {cube_csv} has no rows.")
 
-    foreign = sorted(set(frame["crs"].unique()) - {CELL_TARGET_CRS})
-    if foreign:
+    crs_values = sorted(set(frame["crs"].unique()))
+    if len(crs_values) > 1:
         raise ValueError(
-            f"Cube CSV {cube_csv} carries CRS {foreign}, but the mosaic writer assumes "
-            f"{CELL_TARGET_CRS} and never reprojects."
+            f"Cube CSV {cube_csv} carries CRS {crs_values}; one daily mosaic needs a single "
+            "CRS (the mosaic writer never reprojects)."
         )
+    crs = normalize_grid_crs(crs_values[0])
 
     frame["date"] = pd.to_datetime(frame["date"], format="%Y%m%d").dt.date
-    return frame
+    return frame, crs
 
 
-def _build_grid(frame: pd.DataFrame) -> tuple[list[GridCell], dict[tuple[float, float], int]]:
-    """Derive the inference grid from the CSV's UTM bounds.
+def _build_grid(
+    frame: pd.DataFrame, *, crs: str
+) -> tuple[list[GridCell], dict[tuple[float, float], int]]:
+    """Derive the inference grid from the CSV's bounds, in the CSV's CRS.
 
     The cubes were exported from these exact bounds, so rebuilding the grid here (rather
     than re-tiling the AOI) makes grid/cube drift impossible.
 
     Args:
         frame: The validated cube CSV.
+        crs: The CSV's grid CRS (from :func:`_load_cube_csv`).
 
     Returns:
         The grid cells, and a map from a cell's ``(min_x, min_y)`` origin to its ``cell_id``
@@ -143,6 +154,7 @@ def _build_grid(frame: pd.DataFrame) -> tuple[list[GridCell], dict[tuple[float, 
                 min_y=float(row["min_y"]),
                 max_x=float(row["max_x"]),
                 max_y=float(row["max_y"]),
+                crs=crs,
             )
         )
         cell_id_by_origin[(float(row["min_x"]), float(row["min_y"]))] = int(cell_id)
@@ -291,9 +303,9 @@ def _predict_day(
 def main(
     cube_csv: Annotated[
         Path, typer.Option(help="Cube CSV written by build_aoi_cubes_gee_url.py.")
-    ] = Path("configs/aoi_cubes/cube_cells.csv"),
+    ] = Path("configs/fortress_basin/cube_cells.csv"),
     cube_dir: Annotated[Path, typer.Option(help="Directory holding the downloaded cubes.")] = Path(
-        "data/aoi_cubes"
+        "data/fortress_mountain_basin"
     ),
     out_dir: Annotated[Path, typer.Option(help="Where the daily FSC COGs are written.")] = Path(
         "data/outputs/aoi_fsc"
@@ -323,8 +335,8 @@ def main(
             f"device={infer.device!r} but CUDA is unavailable. Pass --device cpu."
         )
 
-    frame = _load_cube_csv(cube_csv)
-    grid, cell_id_by_origin = _build_grid(frame)
+    frame, crs = _load_cube_csv(cube_csv)
+    grid, cell_id_by_origin = _build_grid(frame, crs=crs)
     days = sorted(frame["date"].unique())
     if limit_days is not None:
         days = days[:limit_days]
@@ -361,6 +373,7 @@ def main(
                     continue
                 _check_cube_shape(cube)
                 cell_id = cell_id_by_origin[(float(row["min_x"]), float(row["min_y"]))]
+                check_cube_crs(cube=cube, crs=grid[cell_id].crs)
                 cubes_by_cell[cell_id] = _loader_safe_link(
                     cube=cube, day=day, lat=lat, lon=lon, link_dir=link_dir
                 )

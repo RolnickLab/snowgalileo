@@ -36,6 +36,8 @@ from snow_galileo.data.local_sources.layout import (
 from snow_galileo.fsc.landsat_eval import LandsatEvalDataset
 from snow_galileo.inference.prebuilt import PrebuiltCubeSource
 
+_CRS = "EPSG:32611"
+
 #: Synthetic (window_end, lat, lon) triples spanning the contract's edge cases:
 #: every month digit pair, both hemispheres of longitude (signed), and the
 #: archive's real Bow Valley latitude band (~50-52 N).
@@ -101,7 +103,12 @@ def test_lat_lon_recoverable(window_end: date, lat: float, lon: float) -> None:
 def bow_valley_cell() -> GridCell:
     """A real 1 km Bow Valley cell on the EPSG:32611 grid the exporter writes."""
     return GridCell.from_utm_bounds(
-        cell_id=1, min_x=600000.0, min_y=5620000.0, max_x=601000.0, max_y=5621000.0
+        cell_id=1,
+        min_x=600000.0,
+        min_y=5620000.0,
+        max_x=601000.0,
+        max_y=5621000.0,
+        crs=_CRS,
     )
 
 

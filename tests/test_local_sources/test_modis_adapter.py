@@ -32,7 +32,7 @@ import rasterio
 from shapely.geometry import box
 
 from snow_galileo.data.config import MODIS_FILL_VALUE, NO_DATA_VALUE
-from snow_galileo.data.local_sources.base import CELL_TARGET_CRS, GridCell
+from snow_galileo.data.local_sources.base import GridCell
 from tests._archive_fixtures import resolve_archive_root
 
 #: Phase-0 GEE reference patches (308-band cubes).
@@ -105,7 +105,6 @@ def test_fetch_shape_and_grid(adapter, patch: Path) -> None:
     cell = _cell_from_patch(patch)
     out = adapter.fetch(cell, day=datetime.date(2025, 4, 4))
     assert out.shape == (7, *cell.shape)
-    assert cell.crs == CELL_TARGET_CRS
 
 
 def test_missing_day_is_all_nodata(adapter, patch: Path) -> None:

@@ -1,5 +1,3 @@
-Working branch: ablations (https://github.com/marlens123/presto-v3/tree/ablations)
-
 - A single GeoTIFF consists of input products for a 1 km x 1 km ground area collected over a time series of 8 days.
 - During export, all products are resampled to 10 m spatial resolution, so that each product will have H = 100 and W = 100 (https://github.com/marlens123/presto-v3/blob/9591fec0a91a9f0e061aedd17beea78e673b8fef/src/data/earthengine/eo_eval.py#L442). In reality, they won’t strictly have a shape of (100, 100) after export (but larger, with more distortion the further to the poles). We need to crop this to the right shape for model processing. For pre-training and inference, the model takes care of this automatically in the dataset class (https://github.com/marlens123/presto-v3/blob/9591fec0a91a9f0e061aedd17beea78e673b8fef/src/data/dataset.py#L448). For fine-tuning and evaluation, the inputs additionally need to be aligned with the labels (which are already in the right shape), we currently crop to the label bounds in a separate pre-processing step that needs to be executed separately (https://github.com/marlens123/presto-v3/blob/9591fec0a91a9f0e061aedd17beea78e673b8fef/scripts/developer_scripts/eval_crop_bounds.py#L15, more description https://github.com/marlens123/presto-v3/tree/main/data#evaluation-data)
 - We divide the products into a) time-varying products, and b) static-in-time products. b) are ESA Worldcover and Copernicus DEM, a) is everything else. So every time-varying contributes [H * W * 8 timesteps * channels per product] and each static-in-time product contributes [H * W * channels per product] to the exported GeoTIFF (https://github.com/marlens123/presto-v3/blob/e456bfc877c351d02b7cf4f1f9424c373573f52b/src/data/earthengine/eo.py#L410).
@@ -91,9 +89,9 @@ Working branch: ablations (https://github.com/marlens123/presto-v3/tree/ablation
   importable package is `src/data/local_sources/clip/` (`settings`, `gate`,
   `footprints`, `clippers`, `gdal_io`, `manifest`, `orchestrator`) — sibling to
   `grid.py`, since this is pipeline domain code, not a side script. The two Typer
-  CLIs `scripts/developer_scripts/bow_valley_inference_local/process_raw_dataset.py`
+  CLIs `scripts/developer_scripts/bow_valley_inference_local/01_process_raw_dataset.py`
   (`clip-source`, `clip-all`, `process-s1`, `process-all`, `--dry-run`) and
-  `scripts/developer_scripts/bow_valley_inference_local/process_raw_audit.py` only do
+  `scripts/developer_scripts/bow_valley_inference_local/02_process_raw_audit.py` only do
   argument parsing + `from src.data.local_sources ...` imports (run via `uv run`, which
   uses the editable install). They were named `clip_dataset.py` / `clip_audit.py` until
   S1 gained a SNAP step (`process-s1`), making "clip" too narrow. The old flat `scripts/developer_scripts/bow_valley_inference_local/clip_dataset.py`
@@ -261,7 +259,7 @@ Working branch: ablations (https://github.com/marlens123/presto-v3/tree/ablation
     touching the cache, the manifest or the adapter.
   - **Usable S1 date ranges for this AOI: `≤ 2021-12` or `≥ 2025-04-06`.** The Fortress
     Mountain run (19 dates, 2022-03-09 … 2023-05-24, all 475 cubes) sits entirely inside the
-    hole; `data/aoi_cubes` (2025-04-01…03) misses the resumption by three days. Both are
+    hole; `data/fortress_mountain_basin_2025-04` (2025-04-01…03) misses the resumption by three days. Both are
     legitimately S1-free.
   - **Model caveat, not a data bug:** inference over that range runs with an entire modality
     permanently masked against a checkpoint finetuned where S1 was present at some timesteps.
@@ -348,9 +346,9 @@ Working branch: ablations (https://github.com/marlens123/presto-v3/tree/ablation
   keeps it; `overwrite` clears once. **Clearing happens ONLY in the single parent
   process** (`resolve_cache_policy` before any worker spawns, or the `clean-cache`
   command) — a worker constructing with `overwrite=True` would wipe a sibling's
-  fresh entries mid-run. Workers never clear. `export_bow_valley_cube.py` is now a
+  fresh entries mid-run. Workers never clear. `03_export_bow_valley_cube.py` is now a
   **multi-command** Typer app: `export …` (was the bare script) **and**
-  `clean-cache …`. `infer_bow_valley_daily_fsc.py` also takes `--cache-policy`.
+  `clean-cache …`. `04_infer_bow_valley_daily_fsc.py` also takes `--cache-policy`.
 - **Eviction is day-frontier, lazy, parent-only — not FIFO-eager.** `prune_before_day`
   is the **only** eviction path, called once per day in the parent before that day's
   pool spawns. It exploits the day-ordered sweep invariant (a cube for day D reads
@@ -401,6 +399,31 @@ These five are *preserved-as-is* contracts the direct-source pipeline must not "
   sweep. `_scene_ops.cell_window` reads only the cell neighbourhood (+4 px margin); output is
   bit-identical to the full read. See \[[s2-landsat-windowed-read-oom]\].
 
+## Open issues
+
+- **TODO: streamline the local-inference scripts (`scripts/developer_scripts/bow_valley_inference_local/`).**
+  Each step (`00_generate_grid_csv` → `01_process_raw_dataset` → `02_process_raw_audit` →
+  `03_export_bow_valley_cube` → `04_infer_bow_valley_daily_fsc`) takes the same run facts
+  (AOI path, window start/end, archive and processing roots, cache policy) again, through
+  its own flags or its own YAML. Re-entering them per script invites a mismatch between
+  steps. Example: a run needs a `cube_*.yaml` + `inference_*.yaml` pair, made by copying a
+  previous pair; the `*_test_run.yaml` copies (2026-12) kept stale headers and an `out_dir`
+  that restates the processing root. Goal: state each run fact once and have every script
+  read it.
+
+- **Deferred: `_scene_ops.mosaic_to_cell` cross-zone precedence follows input order.**
+  When two UTM zones both have a valid pixel, the zone whose read comes first in
+  `tile_reads` wins (dict insertion order), not the latest-processing-time rule of
+  `coalesce_tile`. Harmless while overlapping zones agree; otherwise the result depends on
+  how the Landsat adapter orders its reads.
+
+- **Deferred: archive-gated tests read `data/` and skip silently when it is absent.** A fresh
+  worktree skips ~25 parity/archive tests and still reports green. Symlink
+  `data/bow_valley_selection_raw`, `data/clipped_bow_valley_selection_raw` and
+  `tests/fixtures/archive` from the main checkout; the `tests/fixtures/archive/` ignore rule
+  does not match a symlink, so add `/tests/fixtures/archive` to `.git/info/exclude`. See
+  `docs/agents/planning/upcoming/potential_future_work.md` entry 8.
+
 ## Repository changes
 
-- **Package renaming:** Renamed package root from `src/` to `scr/snow_galileo`
+- **Package renaming:** Package root moved from `src/` to `src/snow_galileo/`

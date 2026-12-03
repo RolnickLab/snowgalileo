@@ -12,11 +12,12 @@
 # https://github.com/nasaharvest/openmapflow/blob/main/openmapflow/ee_exporter.py
 import os
 import shutil
+import tempfile
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, List, Optional, Union
+from typing import TYPE_CHECKING, Any, List, Optional, Union
 from typing import OrderedDict as OrderedDictType
 
 import ee
@@ -25,6 +26,9 @@ import numpy.typing as npt
 import pandas as pd
 import rasterio
 import requests  # type: ignore
+
+if TYPE_CHECKING:
+    from _typeshed import SupportsRead
 
 from snow_galileo.data.config import (
     DATA_FOLDER,
@@ -338,6 +342,28 @@ STATIC_BAND_GROUPS_IDX: OrderedDictType[str, List[int]] = OrderedDict(
 )
 
 
+def _write_atomically(stream: "SupportsRead[bytes]", local_path: Path) -> None:
+    """Write a download to ``local_path`` via a temp file renamed into place.
+
+    An interrupted download then never leaves a truncated cube that a rerun would skip as
+    done. The temp name has no "tif" in it, so the exporter's ``*.tif*`` listing of finished
+    cubes ignores it; it is deleted if the write fails.
+
+    Args:
+        stream: The response body, e.g. ``requests.Response.raw``.
+        local_path: Final path of the cube.
+    """
+    fd, tmp_name = tempfile.mkstemp(dir=local_path.parent, prefix=".download-", suffix=".part")
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            shutil.copyfileobj(stream, f)
+        tmp_path.replace(local_path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
 class EarthEngineExporterEval(EarthEngineExporter):
     """
     Export satellite data from Earth engine. It's called using the following
@@ -483,9 +509,8 @@ class EarthEngineExporterEval(EarthEngineExporter):
                 return False
             else:
                 local_path = Path(self.tifs_folder / local_filename)
-                with local_path.open("wb") as f:
-                    shutil.copyfileobj(r.raw, f)
-                    print(f"Downloaded file {local_filename}", flush=True)
+                _write_atomically(stream=r.raw, local_path=local_path)
+                print(f"Downloaded file {local_filename}", flush=True)
         return True
 
     def export_from_filename_for_folder(
@@ -617,7 +642,7 @@ class EarthEngineExporterEval(EarthEngineExporter):
         # Accept both centre-column dialects (mirrors export_from_csv_wgs84). These feed
         # only the output filename: 'center_lat'/'center_lon' carry true degrees; the
         # 'center_x'/'center_y' fallback carries UTM northing/easting, so the resulting
-        # filename holds UTM values (use build_cube_csv_for_gee_utm for degree filenames).
+        # filename holds UTM values (use build_cube_dataframe_for_gee_utm for degree filenames).
         if "center_lat" in df.columns and "center_lon" in df.columns:
             center_x = df["center_lat"].tolist()
             center_y = df["center_lon"].tolist()

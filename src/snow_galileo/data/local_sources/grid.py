@@ -1,30 +1,40 @@
 """AOI 1 km grid generator — Phase 0 geometry half.
 
 This module ships the *geometry half* of the grid generator required by Phase 0
-(TASK-001): load the legacy cell-sampling CSV for **cell geometry only**, filter
-cells to ``data/bow_valley_inference_aoi.geojson``, emit a kept/dropped manifest, and emit the
-generated cross-product cube CSV that drives both the inference sweep and the
-Phase 0 GEE reference-patch run.
+(TASK-001): load a cells CSV for **cell geometry only**, filter cells to an AOI,
+emit a kept/dropped manifest, and emit the generated cross-product cube CSV that
+drives both the inference sweep and the Phase 0 GEE reference-patch run.
 
-The mode A/B switch, ``cube_cache`` wiring, and the per-cell ``GridCell`` target
-transform are productionized later in TASK-003; they are intentionally **not**
-implemented here.
+There are two ways to obtain the cells, and they take different inputs:
+
+- :func:`cells_from_csv` (**mode A**) — the cell list comes from a CSV; an AOI, if
+  given, only *filters* it. Used for training/validation sampling.
+- :func:`cells_from_aoi` (**mode B**) — an AOI is tiled into a seamless 1 km
+  lattice; no CSV exists. Used for large-scale inference maps.
+
+:func:`build_cells` / :func:`build_grid` dispatch between them for callers whose
+mode arrives from ``cube.yaml``. Call the two directly when the mode is static.
+
+**Grid CRS.** Mode B tiles, and the cube CSV is written, in the projected metre
+CRS passed as ``crs`` (validated by :func:`normalize_grid_crs`). Mode A is
+:data:`MODE_A_CRS` only (UTM 11N): :func:`load_cells` rejects a cells CSV in another
+CRS (see ``docs/agents/planning/grid_crs/PLAN.md``).
 
 Key contracts (verified against the codebase, see
-``docs/agents/planning/bow_valley/020-data-ingestion/``):
+``docs/agents/planning/_archive/bow_valley/020-data-ingestion/``):
 
-- :func:`build_cube_csv` emits the **canonical UTM dialect** —
+- :func:`build_cube_dataframe` emits the **canonical UTM dialect** —
   ``date, crs, center_x, center_y, min_x, min_y, max_x, max_y`` — matching this
   module's :class:`CellGeometry` vocabulary and the legacy sampling CSV that
   :func:`load_cells` reads. Cell centres are UTM eastings/northings.
 - ``EarthEngineExporterEval.export_from_csv_utm`` instead reads
   ``center_lat`` / ``center_lon`` (it uses them only to name the output tif, in
-  decimal degrees). :func:`build_cube_csv_for_gee_utm` is the adapter that emits
+  decimal degrees). :func:`build_cube_dataframe_for_gee_utm` is the adapter that emits
   that dialect — identical UTM bounds, but with the centre reprojected to true
-  degrees. Do **not** feed a :func:`build_cube_csv` frame straight to that reader
+  degrees. Do **not** feed a :func:`build_cube_dataframe` frame straight to that reader
   (``KeyError`` on the missing ``center_lat`` column).
-- Cell geometry stays in its native ``EPSG:32611`` (UTM 11N) in the CSV — the GEE
-  exporter reprojects to 4326 itself. The AOI filter reprojects only the cell
+- Cell geometry stays in its grid CRS in the CSV; the GEE exporter reprojects to
+  4326 itself. The AOI filter reprojects only the cell
   *centre* (and, for ``--require-fully-inside``, the corners) to 4326 for the
   point-in-polygon test. CRS is law: every transform is explicit.
 - DataFrames use ``pandas`` (project standard; the GEE exporter reads the CSV via
@@ -37,29 +47,27 @@ import json
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Literal
 
 import pandas as pd
 import structlog
-import typer
-from pyproj import Transformer
+from pyproj import CRS, Transformer
+from pyproj.exceptions import CRSError
 from shapely.geometry import Point, Polygon, box
 from shapely.ops import transform as shapely_transform
 
 from snow_galileo.data.config import EXPORTED_HEIGHT_WIDTH_METRES
 from snow_galileo.data.local_sources.base import GridCell
-from snow_galileo.data.local_sources.paths import LocalPaths
+from snow_galileo.data.local_sources.settings import SweepMode
 
 logger = structlog.get_logger(__name__)
 
-#: Side length of one grid cell, in :data:`GRID_MATH_CRS` metres (1000 m).
+#: Side length of one grid cell, in grid-CRS metres (1000 m).
 CELL_SIZE_M: float = float(EXPORTED_HEIGHT_WIDTH_METRES)
-
-SweepMode = Literal["A", "B"]
 
 # --- Fixed contracts -------------------------------------------------------
 
-#: Canonical UTM cube-CSV schema (:func:`build_cube_csv`). Centre columns are UTM
+#: Canonical UTM cube-CSV schema (:func:`build_cube_dataframe`). Centre columns are UTM
 #: eastings/northings, matching :class:`CellGeometry` and the legacy sampling CSV.
 CUBE_CSV_COLUMNS: list[str] = [
     "date",
@@ -72,7 +80,7 @@ CUBE_CSV_COLUMNS: list[str] = [
     "max_y",
 ]
 
-#: GEE UTM-reader schema (:func:`build_cube_csv_for_gee_utm`). Differs from
+#: GEE UTM-reader schema (:func:`build_cube_dataframe_for_gee_utm`). Differs from
 #: :data:`CUBE_CSV_COLUMNS` only in the centre columns: ``center_lat`` / ``center_lon``
 #: in decimal degrees (what ``export_from_csv_utm`` reads to name the output tif).
 GEE_UTM_CSV_COLUMNS: list[str] = [
@@ -86,42 +94,30 @@ GEE_UTM_CSV_COLUMNS: list[str] = [
     "max_y",
 ]
 
-# TODO Generalize CRS management for other regions
+#: The only CRS mode A (cells from a CSV) accepts.
+MODE_A_CRS: str = "EPSG:32611"
 
-#: CRS the legacy cells (and therefore the generated CSV) are expressed in.
-GRID_MATH_CRS: str = "EPSG:32611"
+#: Unit the first axis of a grid CRS must use (cells are 1000 units wide).
+_GRID_UNIT: str = "metre"
 
 #: Geographic CRS used only for the AOI point-in-polygon test.
 GEOGRAPHIC_CRS: str = "EPSG:4326"
-
-#: Default inference window (PLAN §3 Temporal window), inclusive of both ends.
-DEFAULT_WINDOW_START: date = date(2025, 4, 6)
-DEFAULT_WINDOW_END: date = date(2025, 5, 28)
-
-#: Repo-root-relative default paths (resolved against the package's repo root).
-DEFAULT_LEGACY_CSV: Path = Path("tests/fixtures/sampled_cells_bow_river_with_dates.csv")
-#: AOI default resolves from LocalPaths (env-overridable, LOCAL_ prefix) so the
-#: grid generator and the clip stage share one source of truth — see
-#: data/BOW_VALLEY_DATA_LAYOUT.md.
-DEFAULT_AOI_PATH: Path = LocalPaths().aoi_path
-DEFAULT_OUTPUT_CSV: Path = Path("configs/bow_valley/cube_cells.csv")
-DEFAULT_MANIFEST_PATH: Path = Path("configs/bow_valley/cell_filter_manifest.csv")
 
 KeepRule = Literal["centre_in", "fully_inside"]
 
 
 @dataclass(frozen=True)
 class CellGeometry:
-    """Geometry of one sampling cell, in ``EPSG:32611`` metres.
+    """Geometry of one sampling cell, in the grid CRS metres (the CRS is per run, not per cell).
 
     Attributes:
         cell_id: Stable identifier (row order in the deduplicated legacy CSV).
-        center_x: Cell-centre easting (UTM 11N metres).
-        center_y: Cell-centre northing (UTM 11N metres).
-        min_x: Cell western bound (UTM 11N metres).
-        min_y: Cell southern bound (UTM 11N metres).
-        max_x: Cell eastern bound (UTM 11N metres).
-        max_y: Cell northern bound (UTM 11N metres).
+        center_x: Cell-centre easting.
+        center_y: Cell-centre northing.
+        min_x: Cell western bound.
+        min_y: Cell southern bound.
+        max_x: Cell eastern bound.
+        max_y: Cell northern bound.
     """
 
     cell_id: int
@@ -133,8 +129,46 @@ class CellGeometry:
     max_y: float
 
 
+def normalize_grid_crs(crs: str) -> str:
+    """Validate a grid CRS and return its canonical spelling.
+
+    Expects UTM or a similar low-distortion projection over the AOI. The check only rejects
+    geographic and non-metre CRSs: a high-distortion projection such as EPSG:3857 passes, and
+    its 1000-unit cells are not 1 km on the ground.
+
+    Args:
+        crs: Any ``pyproj`` user input, e.g. ``"epsg:32612"``.
+
+    Returns:
+        The CRS as ``EPSG:<code>``, e.g. ``"EPSG:32612"``. The spelling ends up in the cube
+        CSV, the GEE cube filenames and ``ee.Projection``, which takes EPSG codes.
+
+    Raises:
+        ValueError: If the CRS cannot be parsed, is not projected, its first axis is not in
+            metres, or it has no EPSG code.
+    """
+    try:
+        parsed = CRS.from_user_input(crs)
+    except CRSError as exc:
+        raise ValueError(f"Grid CRS {crs} is not a valid CRS: {exc}") from exc
+    if not parsed.is_projected:
+        raise ValueError(f"Grid CRS {crs} must be projected; it is geographic or unknown.")
+    unit = parsed.axis_info[0].unit_name
+    if unit != _GRID_UNIT:
+        raise ValueError(f"Grid CRS {crs} must use {_GRID_UNIT}s; its first axis is in {unit}.")
+    epsg_code = parsed.to_epsg()
+    if epsg_code is None:
+        raise ValueError(f"Grid CRS {crs} has no EPSG code; pass one, e.g. EPSG:32611.")
+    normalized = f"EPSG:{epsg_code}"
+    return normalized
+
+
 def load_aoi_polygon(aoi_path: Path) -> Polygon:
     """Load the AOI boundary polygon from a GeoJSON file.
+
+    Accepts a FeatureCollection with one feature or a bare Feature, such as a STAC Item.
+    A STAC Item's ``proj:code`` names its assets' grid, not the CRS of its geometry, and is
+    ignored here.
 
     Args:
         aoi_path: Path to ``bow_valley_inference_aoi.geojson`` (a single ``Polygon`` feature in
@@ -148,6 +182,8 @@ def load_aoi_polygon(aoi_path: Path) -> Polygon:
     """
     raw = json.loads(aoi_path.read_text())
     features = raw.get("features", [])
+    if raw.get("type") == "Feature":
+        features = [raw]
     if len(features) != 1:
         raise ValueError(
             f"AOI {aoi_path} must contain exactly one feature, found {len(features)}."
@@ -158,30 +194,33 @@ def load_aoi_polygon(aoi_path: Path) -> Polygon:
     return Polygon(geometry["coordinates"][0])
 
 
-def load_cells(legacy_csv: Path) -> list[CellGeometry]:
-    """Load cell geometry from the legacy sampling CSV (geometry only).
+def load_cells(cube_cells_csv: Path) -> list[CellGeometry]:
+    """Load cell geometry from a cells CSV (geometry only).
 
-    The legacy ``date`` column is train/eval label-sampling metadata and is
+    The CSV's ``date`` column is train/eval label-sampling metadata and is
     **not** read here (see PLAN §8 Q4). Rows are deduplicated on their full
     geometry so a cell sampled on multiple label dates is counted once.
 
     Args:
-        legacy_csv: Path to ``tests/fixtures/sampled_cells_bow_river_with_dates.csv``.
+        cube_cells_csv: Path to a cells CSV in the :data:`CUBE_CSV_COLUMNS`
+            geometry dialect, e.g.
+            ``tests/fixtures/sampled_cells_bow_river_with_dates.csv``.
 
     Returns:
         One :class:`CellGeometry` per unique cell, ``cell_id`` assigned in
         stable row order.
 
     Raises:
-        ValueError: If any cell CRS is not :data:`GRID_MATH_CRS`.
+        ValueError: If any cell CRS is not :data:`MODE_A_CRS` (mode A is UTM 11N
+            only, see ``docs/agents/planning/grid_crs/PLAN.md``).
     """
-    df = pd.read_csv(legacy_csv)
+    df = pd.read_csv(cube_cells_csv)
     geom_cols = ["center_x", "center_y", "min_x", "min_y", "max_x", "max_y"]
     cells_df = df.drop_duplicates(subset=geom_cols).reset_index(drop=True)
 
-    bad_crs = set(cells_df["crs"].unique()) - {GRID_MATH_CRS}
+    bad_crs = set(cells_df["crs"].unique()) - {MODE_A_CRS}
     if bad_crs:
-        raise ValueError(f"Legacy CSV cells must be {GRID_MATH_CRS}; found unexpected {bad_crs}.")
+        raise ValueError(f"Legacy CSV cells must be {MODE_A_CRS}; found unexpected {bad_crs}.")
 
     cells = [
         CellGeometry(
@@ -195,13 +234,13 @@ def load_cells(legacy_csv: Path) -> list[CellGeometry]:
         )
         for idx, row in cells_df.iterrows()
     ]
-    logger.info("loaded_cells", count=len(cells), source=str(legacy_csv))
+    logger.info("loaded_cells", count=len(cells), source=str(cube_cells_csv))
     return cells
 
 
 def _make_transformer() -> Transformer:
-    """Build the ``EPSG:32611`` → ``EPSG:4326`` transformer (lon/lat order)."""
-    return Transformer.from_crs(GRID_MATH_CRS, GEOGRAPHIC_CRS, always_xy=True)
+    """Build the mode A ``MODE_A_CRS`` → ``EPSG:4326`` transformer (lon/lat order)."""
+    return Transformer.from_crs(MODE_A_CRS, GEOGRAPHIC_CRS, always_xy=True)
 
 
 def _centre_in_aoi(cell: CellGeometry, aoi: Polygon, transformer: Transformer) -> bool:
@@ -295,26 +334,26 @@ def build_manifest(
     return pd.DataFrame(rows).sort_values("cell_id").reset_index(drop=True)
 
 
-def _cell_to_gridcell(cell: CellGeometry) -> GridCell:
-    """Build the productionized :class:`GridCell` from a UTM :class:`CellGeometry`.
-
-    The target grid is ``EPSG:32611`` (UTM 11N) at ``scale=10`` m, ``100×100`` —
-    matching the GEE inference reference patches (see ``docs/agents/KNOWLEDGE.md``).
-    """
+def _cell_to_gridcell(cell: CellGeometry, *, crs: str) -> GridCell:
+    """Build the :class:`GridCell` (``crs``, ``scale=10`` m, ``100×100``) of a :class:`CellGeometry`."""
     return GridCell.from_utm_bounds(
         cell_id=cell.cell_id,
         min_x=cell.min_x,
         min_y=cell.min_y,
         max_x=cell.max_x,
         max_y=cell.max_y,
-        crs=GRID_MATH_CRS,
+        crs=crs,
     )
 
 
-def _tile_aoi_to_cells(aoi: Polygon, inset_m: float = 0.0) -> list[CellGeometry]:
-    """Tile the AOI into a regular 1 km grid in :data:`GRID_MATH_CRS` (mode B).
+def tile_aoi_to_cells(aoi: Polygon, *, crs: str, inset_m: float = 0.0) -> list[CellGeometry]:
+    """Tile the AOI into a regular 1 km grid in ``crs`` (mode B).
 
-    The AOI (lon/lat) is reprojected to UTM 11N, optionally **eroded inward** by
+    Takes a polygon, so callers that load or reproject the AOI themselves (e.g. a
+    GeoJSON declared in another CRS) tile it directly; :func:`cells_from_aoi` is the
+    path-based wrapper.
+
+    The AOI (lon/lat) is reprojected to ``crs``, optionally **eroded inward** by
     ``inset_m`` metres (a negative polygon buffer), snapped to a
     :data:`CELL_SIZE_M` lattice over its (inset) bounding box, and every tile whose
     geometry intersects the (inset) AOI is kept (so mode B is bounded by the AOI,
@@ -324,26 +363,28 @@ def _tile_aoi_to_cells(aoi: Polygon, inset_m: float = 0.0) -> list[CellGeometry]
     100 km square becomes an 80 km square about the same centroid for
     ``inset_m=10_000``, while an irregular AOI shrinks uniformly inward (concave
     notches and necks narrower than ``2·inset_m`` may disappear). The buffer is
-    applied in UTM metres — buffering in lon/lat degrees would be geometrically
+    applied in ``crs`` metres — buffering in lon/lat degrees would be geometrically
     wrong (CRS is law).
 
     Args:
         aoi: AOI polygon in :data:`GEOGRAPHIC_CRS` (lon/lat).
-        inset_m: Inward erosion in metres (``shapely`` ``buffer(-inset_m)`` in UTM).
+        crs: Projected metre CRS to tile in (see :func:`normalize_grid_crs`).
+        inset_m: Inward erosion in metres (``shapely`` ``buffer(-inset_m)`` in ``crs``).
             ``0.0`` (default) reproduces the un-inset tiling.
 
     Returns:
         One :class:`CellGeometry` per kept tile, ``cell_id`` in row-major order
-        (south-to-north, west-to-east), in UTM metres.
+        (south-to-north, west-to-east), in ``crs`` metres.
 
     Raises:
-        ValueError: If ``inset_m`` is negative, or if the inset erases the AOI
-            entirely (no area left to tile).
+        ValueError: If ``crs`` is not a projected metre CRS, if ``inset_m`` is
+            negative, or if the inset erases the AOI entirely (no area left to tile).
     """
     if inset_m < 0:
         raise ValueError(f"inset_m must be >= 0, got {inset_m}.")
 
-    to_utm = Transformer.from_crs(GEOGRAPHIC_CRS, GRID_MATH_CRS, always_xy=True)
+    grid_crs = normalize_grid_crs(crs)
+    to_utm = Transformer.from_crs(GEOGRAPHIC_CRS, grid_crs, always_xy=True)
     aoi_utm = shapely_transform(lambda xs, ys: to_utm.transform(xs, ys), aoi)
     if inset_m > 0:
         aoi_utm = aoi_utm.buffer(-inset_m)
@@ -379,99 +420,163 @@ def _tile_aoi_to_cells(aoi: Polygon, inset_m: float = 0.0) -> list[CellGeometry]
             x += CELL_SIZE_M
         y += CELL_SIZE_M
 
-    logger.info("tiled_aoi", mode="B", cells=len(cells), inset_m=inset_m)
+    logger.info("tiled_aoi", mode="B", crs=grid_crs, cells=len(cells), inset_m=inset_m)
     return cells
 
 
-def build_cells(
-    mode: SweepMode = "A",
-    legacy_csv: Path = DEFAULT_LEGACY_CSV,
-    aoi_path: Path = DEFAULT_AOI_PATH,
+def cells_from_csv(
+    cube_cells_csv: Path,
+    aoi_path: Path | None = None,
     require_fully_inside: bool = False,
-    mode_b_inset_m: float = 0.0,
 ) -> list[CellGeometry]:
-    """Build the cells for the inference sweep grid as a list of :class:`CellGeometry`.
+    """Mode A — take the cells from a CSV, optionally constrained by an AOI.
 
-    Both modes are **bounded by the AOI** (`data/bow_valley_inference_aoi.geojson`),
-    never the wider cell-sampling bbox — the clipped archive holds no data outside
-    the AOI (PLAN §3).
+    The CSV is the authoritative cell list; the AOI is a *filter* over it, not a
+    bound on it. Passing no AOI keeps every cell in the CSV, which is the
+    training/validation-sampling case.
 
     Args:
-        mode: ``"A"`` (sample-only) keeps the in-AOI legacy-CSV cells, using the
-            legacy CSV for **cell geometry only**. ``"B"`` (full tile) tiles the
-            AOI directly into a 1 km lattice and ignores the legacy CSV.
-        legacy_csv: Legacy cell-sampling CSV (mode A only).
-        aoi_path: Authoritative AOI GeoJSON (both modes).
-        require_fully_inside: Mode A only — keep only fully-contained cells
-            (→ 338) instead of the centre-in rule (→ 344).
-        mode_b_inset_m: Mode B only — erode the AOI inward by this many metres
-            (negative polygon buffer in UTM) before tiling, dropping an
-            ``mode_b_inset_m``-wide border ring. ``0.0`` (default) tiles the full
-            AOI. Ignored in mode A.
+        cube_cells_csv: Cells CSV (geometry only; see :func:`load_cells`).
+        aoi_path: Optional AOI GeoJSON to filter the cells against. ``None``
+            keeps every cell.
+        require_fully_inside: Keep only fully-contained cells instead of the
+            centre-in rule. Requires ``aoi_path``.
 
     Returns:
-        The list of cell geometries
+        The kept cell geometries, in CSV row order.
 
     Raises:
-        ValueError: If ``mode`` is not ``"A"`` or ``"B"``, or if a mode-B inset
-            erodes the entire AOI.
+        ValueError: If ``require_fully_inside`` is set without an ``aoi_path``,
+            or if filtering keeps no cells at all.
     """
-    aoi = load_aoi_polygon(aoi_path)
-    if mode == "A":
-        keep_rule: KeepRule = "fully_inside" if require_fully_inside else "centre_in"
-        cells = load_cells(legacy_csv)
-        kept, _ = _filter_cells(cells, aoi, keep_rule=keep_rule)
-    elif mode == "B":
-        kept = _tile_aoi_to_cells(aoi, inset_m=mode_b_inset_m)
-    else:
-        raise ValueError(f"Unknown sweep mode {mode!r}; expected 'A' or 'B'.")
+    if require_fully_inside and aoi_path is None:
+        raise ValueError("require_fully_inside needs an aoi_path to test containment against.")
 
+    cells = load_cells(cube_cells_csv)
+    if aoi_path is None:
+        return cells
+
+    keep_rule: KeepRule = "fully_inside" if require_fully_inside else "centre_in"
+    kept, _ = _filter_cells(cells, load_aoi_polygon(aoi_path), keep_rule=keep_rule)
+    if not kept:
+        # Almost always a CSV/AOI region mismatch. Without this the sweep runs to
+        # completion over an empty grid and writes nothing, silently.
+        raise ValueError(
+            f"AOI {aoi_path} keeps 0 of {len(cells)} cells from {cube_cells_csv} "
+            f"(keep_rule={keep_rule!r}). Do the CSV and the AOI cover the same region?"
+        )
     return kept
 
 
+def cells_from_aoi(aoi_path: Path, *, crs: str, inset_m: float = 0.0) -> list[CellGeometry]:
+    """Mode B — tile an AOI into a seamless 1 km lattice in ``crs``. No CSV involved.
+
+    Args:
+        aoi_path: AOI GeoJSON to tile (authoritative bound).
+        crs: Projected metre CRS to tile in.
+        inset_m: Erode the AOI inward by this many metres before tiling,
+            dropping a border ring of that width. ``0.0`` tiles the full AOI.
+
+    Returns:
+        One :class:`CellGeometry` per kept tile, in row-major order.
+
+    Raises:
+        ValueError: If ``crs`` is rejected, or ``inset_m`` is negative or erodes the
+            entire AOI.
+    """
+    return tile_aoi_to_cells(load_aoi_polygon(aoi_path), crs=crs, inset_m=inset_m)
+
+
+def build_cells(
+    mode: SweepMode,
+    *,
+    crs: str,
+    cube_cells_csv: Path | None = None,
+    aoi_path: Path | None = None,
+    require_fully_inside: bool = False,
+    mode_b_inset_m: float = 0.0,
+) -> list[CellGeometry]:
+    """Dispatch to the mode A/B cell builder named by a config value.
+
+    Thin wrapper over :func:`cells_from_csv` / :func:`cells_from_aoi` for callers
+    whose mode comes from ``cube.yaml`` rather than the call site. Call those two
+    directly when the mode is known statically — their signatures already say
+    which inputs are required.
+
+    Args:
+        mode: ``"A"`` (cells from CSV) or ``"B"`` (tile the AOI).
+        crs: Grid CRS. Mode B tiles in it; mode A accepts only :data:`MODE_A_CRS`.
+        cube_cells_csv: Cells CSV. **Required in mode A**, unused in mode B.
+        aoi_path: AOI GeoJSON. **Required in mode B**, optional filter in mode A.
+        require_fully_inside: Mode A only — see :func:`cells_from_csv`.
+        mode_b_inset_m: Mode B only — see :func:`cells_from_aoi`.
+
+    Returns:
+        The list of cell geometries.
+
+    Raises:
+        ValueError: If ``mode`` is unknown, if the input that mode requires is
+            missing, if mode A gets a ``crs`` other than :data:`MODE_A_CRS`, or if
+            the underlying builder rejects its arguments.
+    """
+    if mode == "A":
+        if crs != MODE_A_CRS:
+            raise ValueError(f"mode 'A' supports only {MODE_A_CRS}; got crs={crs}.")
+        if cube_cells_csv is None:
+            raise ValueError("mode 'A' builds cells from a CSV; cube_cells_csv is required.")
+        return cells_from_csv(
+            cube_cells_csv,
+            aoi_path=aoi_path,
+            require_fully_inside=require_fully_inside,
+        )
+    if mode == "B":
+        if aoi_path is None:
+            raise ValueError("mode 'B' tiles an AOI; aoi_path is required.")
+        return cells_from_aoi(aoi_path, crs=crs, inset_m=mode_b_inset_m)
+    raise ValueError(f"Unknown sweep mode {mode!r}; expected 'A' or 'B'.")
+
+
 def build_grid(
-    mode: SweepMode = "A",
-    legacy_csv: Path = DEFAULT_LEGACY_CSV,
-    aoi_path: Path = DEFAULT_AOI_PATH,
+    mode: SweepMode,
+    *,
+    crs: str,
+    cube_cells_csv: Path | None = None,
+    aoi_path: Path | None = None,
     require_fully_inside: bool = False,
     mode_b_inset_m: float = 0.0,
 ) -> list[GridCell]:
     """Build the inference sweep grid as productionized :class:`GridCell` objects.
 
-    Both modes are **bounded by the AOI** (`data/bow_valley_inference_aoi.geojson`),
-    never the wider cell-sampling bbox — the clipped archive holds no data outside
-    the AOI (PLAN §3).
+    :func:`build_cells` with the geometries promoted to :class:`GridCell` — see it
+    for the per-mode argument contract.
 
     Args:
-        mode: ``"A"`` (sample-only) keeps the in-AOI legacy-CSV cells, using the
-            legacy CSV for **cell geometry only**. ``"B"`` (full tile) tiles the
-            AOI directly into a 1 km lattice and ignores the legacy CSV.
-        legacy_csv: Legacy cell-sampling CSV (mode A only).
-        aoi_path: Authoritative AOI GeoJSON (both modes).
-        require_fully_inside: Mode A only — keep only fully-contained cells
-            (→ 338) instead of the centre-in rule (→ 344).
-        mode_b_inset_m: Mode B only — erode the AOI inward by this many metres
-            (negative polygon buffer in UTM) before tiling, dropping an
-            ``mode_b_inset_m``-wide border ring. ``0.0`` (default) tiles the full
-            AOI. Ignored in mode A.
+        mode: ``"A"`` (cells from CSV) or ``"B"`` (tile the AOI).
+        crs: Grid CRS. Mode B tiles in it; mode A accepts only :data:`MODE_A_CRS`.
+        cube_cells_csv: Cells CSV. **Required in mode A**, unused in mode B.
+        aoi_path: AOI GeoJSON. **Required in mode B**, optional filter in mode A.
+        require_fully_inside: Mode A only — see :func:`cells_from_csv`.
+        mode_b_inset_m: Mode B only — see :func:`cells_from_aoi`.
 
     Returns:
-        The grid cells, each carrying the UTM 11N / 10 m / 100×100 target triple.
+        The grid cells, each carrying the ``crs`` / 10 m / 100×100 target triple.
 
     Raises:
-        ValueError: If ``mode`` is not ``"A"`` or ``"B"``, or if a mode-B inset
-            erodes the entire AOI.
+        ValueError: If ``mode`` is unknown, if the input that mode requires is
+            missing, if mode A gets a ``crs`` other than :data:`MODE_A_CRS`, or if
+            the underlying builder rejects its arguments.
     """
     cells = build_cells(
         mode=mode,
+        crs=crs,
         aoi_path=aoi_path,
-        legacy_csv=legacy_csv,
+        cube_cells_csv=cube_cells_csv,
         require_fully_inside=require_fully_inside,
         mode_b_inset_m=mode_b_inset_m,
     )
 
-    grid = [_cell_to_gridcell(cell) for cell in cells]
-    logger.info("built_grid", mode=mode, cells=len(grid))
+    grid = [_cell_to_gridcell(cell, crs=crs) for cell in cells]
+    logger.info("built_grid", mode=mode, crs=crs, cells=len(grid))
     return grid
 
 
@@ -483,20 +588,23 @@ def generate_date_list(window_start: date, window_end: date) -> list[date]:
     return [window_start + timedelta(days=offset) for offset in range(span + 1)]
 
 
-def build_cube_csv(
+def build_cube_dataframe(
     kept: list[CellGeometry],
-    window_start: date | None = DEFAULT_WINDOW_START,
-    window_end: date | None = DEFAULT_WINDOW_END,
+    *,
+    crs: str,
+    window_start: date | None = None,
+    window_end: date | None = None,
     days: list[date] | None = None,
 ) -> pd.DataFrame:
-    """Build the generated cube CSV: full cross-product of cells × window days.
+    """Build the generated cube dataframe: full cross-product of cells × window days.
 
     Each row's ``date`` is a window-end day (``YYYYMMDD``); the GEE/export side
     derives ``window_start = date - (NUM_TIMESTEPS - 1)``. Cell geometry is
-    passed through unchanged in :data:`GRID_MATH_CRS`.
+    passed through unchanged; every row's ``crs`` is ``crs``.
 
     Args:
-        kept: In-AOI cells (geometry only).
+        kept: In-AOI cells (geometry only), in ``crs``.
+        crs: Grid CRS of ``kept``.
         window_start: First inference day (inclusive).
         window_end: Last inference day (inclusive).
         days: List of individual dates - overrides 'window_start' and 'window_end'.
@@ -504,17 +612,25 @@ def build_cube_csv(
     Returns:
         A DataFrame with exactly :data:`CUBE_CSV_COLUMNS`, one row per
         ``(cell, day)`` pair, ordered by ``(date, cell_id)``.
+
+    Raises:
+        ValueError: If neither ``days`` nor both window bounds are given.
     """
+    date_list: list[date] = []
     if window_start and window_end:
         date_list = generate_date_list(window_start, window_end)
     if days:
+        if date_list:
+            logger.warning("Argument 'days' provided, overriding 'window_start' and 'window_end'.")
         date_list = days
-        logger.warning("Argument 'day' provided -- Overriding 'window_start' and 'window_end'.")
+    if not date_list:
+        # An empty frame would drive a sweep that silently exports nothing.
+        raise ValueError("No dates: pass `days`, or both `window_start` and `window_end`.")
 
     rows = [
         {
             "date": int(day.strftime("%Y%m%d")),
-            "crs": GRID_MATH_CRS,
+            "crs": crs,
             "center_x": cell.center_x,
             "center_y": cell.center_y,
             "min_x": cell.min_x,
@@ -535,24 +651,27 @@ def build_cube_csv(
     return frame
 
 
-def build_cube_csv_for_gee_utm(
+def build_cube_dataframe_for_gee_utm(
     kept: list[CellGeometry],
-    window_start: date | None = DEFAULT_WINDOW_START,
-    window_end: date | None = DEFAULT_WINDOW_END,
+    *,
+    crs: str,
+    window_start: date | None = None,
+    window_end: date | None = None,
     days: list[date] | None = None,
 ) -> pd.DataFrame:
     """Build the cube CSV in the dialect ``export_from_csv_utm`` consumes.
 
-    Wraps :func:`build_cube_csv` (single cross-product source of truth) and swaps the
+    Wraps :func:`build_cube_dataframe` (single cross-product source of truth) and swaps the
     canonical UTM centre columns for the GEE UTM reader's: ``center_lat`` / ``center_lon``
-    with the cell centre reprojected from :data:`GRID_MATH_CRS` to true
+    with the cell centre reprojected from ``crs`` to true
     :data:`GEOGRAPHIC_CRS` decimal degrees. The export **geometry** is unchanged — the
     reader derives the region from the (identical) ``min/max_x/y`` + per-row ``crs``; the
     centre columns feed only the output tif filename (``PR_{date}_{lat}_{lon}.tif``), which
     the downstream loader parses as lat/lon — so degrees, never eastings, is correct here.
 
     Args:
-        kept: In-AOI cells (geometry only), in :data:`GRID_MATH_CRS`.
+        kept: In-AOI cells (geometry only), in ``crs``.
+        crs: Grid CRS of ``kept``.
         window_start: First inference day (inclusive).
         window_end: Last inference day (inclusive).
         days: List of individual dates - overrides 'window_start' and 'window_end'.
@@ -560,8 +679,11 @@ def build_cube_csv_for_gee_utm(
     Returns:
         A DataFrame with exactly :data:`GEE_UTM_CSV_COLUMNS`, one row per ``(cell, day)``.
     """
-    frame = build_cube_csv(kept, window_start=window_start, window_end=window_end, days=days)
-    to_geo = Transformer.from_crs(GRID_MATH_CRS, GEOGRAPHIC_CRS, always_xy=True)
+    frame = build_cube_dataframe(
+        kept, crs=crs, window_start=window_start, window_end=window_end, days=days
+    )
+
+    to_geo = Transformer.from_crs(crs, GEOGRAPHIC_CRS, always_xy=True)
     lon, lat = to_geo.transform(frame["center_x"].to_numpy(), frame["center_y"].to_numpy())
     frame = frame.assign(center_lat=lat, center_lon=lon)
 
@@ -570,18 +692,18 @@ def build_cube_csv_for_gee_utm(
 
 
 def generate(
-    legacy_csv: Path = DEFAULT_LEGACY_CSV,
-    aoi_path: Path = DEFAULT_AOI_PATH,
-    output_csv: Path = DEFAULT_OUTPUT_CSV,
-    manifest_path: Path = DEFAULT_MANIFEST_PATH,
+    cube_cells_csv: Path,
+    aoi_path: Path,
+    output_csv: Path,
+    manifest_path: Path,
+    window_start: date,
+    window_end: date,
     keep_rule: KeepRule = "centre_in",
-    window_start: date = DEFAULT_WINDOW_START,
-    window_end: date = DEFAULT_WINDOW_END,
 ) -> pd.DataFrame:
-    """Run the full geometry pipeline and write the cube CSV + manifest.
+    """Run the mode A geometry pipeline (:data:`MODE_A_CRS`) and write the cube CSV + manifest.
 
     Args:
-        legacy_csv: Legacy cell-sampling CSV (geometry only).
+        cube_cells_csv: Cells CSV (geometry only).
         aoi_path: AOI GeoJSON (authoritative clip/inference boundary).
         output_csv: Destination for the generated cube CSV.
         manifest_path: Destination for the kept/dropped cell manifest.
@@ -593,14 +715,22 @@ def generate(
         The generated cube CSV DataFrame (also written to ``output_csv``).
     """
     aoi = load_aoi_polygon(aoi_path)
-    cells = load_cells(legacy_csv)
+    cells = load_cells(cube_cells_csv)
     kept, dropped = _filter_cells(cells, aoi, keep_rule=keep_rule)
+    if not kept:
+        # Same guard as cells_from_csv: an empty cube CSV would export nothing, silently.
+        raise ValueError(
+            f"AOI {aoi_path} keeps 0 of {len(cells)} cells from {cube_cells_csv} "
+            f"(keep_rule={keep_rule!r}). Do the CSV and the AOI cover the same region?"
+        )
 
     manifest = build_manifest(kept, dropped)
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest.to_csv(manifest_path, index=False)
 
-    cube_csv = build_cube_csv(kept, window_start=window_start, window_end=window_end)
+    cube_csv = build_cube_dataframe(
+        kept, crs=MODE_A_CRS, window_start=window_start, window_end=window_end
+    )
     output_csv.parent.mkdir(parents=True, exist_ok=True)
     cube_csv.to_csv(output_csv, index=False)
 
@@ -613,48 +743,3 @@ def generate(
         manifest=str(manifest_path),
     )
     return cube_csv
-
-
-def emit_csv(
-    legacy_csv: Annotated[
-        Path, typer.Option(help="Legacy cell-sampling CSV.")
-    ] = DEFAULT_LEGACY_CSV,
-    aoi_path: Annotated[Path, typer.Option("--aoi", help="AOI GeoJSON.")] = DEFAULT_AOI_PATH,
-    output_csv: Annotated[
-        Path, typer.Option(help="Generated cube CSV output.")
-    ] = DEFAULT_OUTPUT_CSV,
-    manifest_path: Annotated[
-        Path, typer.Option(help="Kept/dropped manifest output.")
-    ] = DEFAULT_MANIFEST_PATH,
-    require_fully_inside: Annotated[
-        bool,
-        typer.Option("--require-fully-inside", help="Keep only fully-contained cells (→ 338)."),
-    ] = False,
-    window_start: Annotated[
-        str, typer.Option(help="First inference day, YYYY-MM-DD.")
-    ] = DEFAULT_WINDOW_START.isoformat(),
-    window_end: Annotated[
-        str, typer.Option(help="Last inference day, YYYY-MM-DD.")
-    ] = DEFAULT_WINDOW_END.isoformat(),
-) -> None:
-    """Emit the generated cube CSV and the kept/dropped cell manifest."""
-    keep_rule: KeepRule = "fully_inside" if require_fully_inside else "centre_in"
-    cube_csv = generate(
-        legacy_csv=legacy_csv,
-        aoi_path=aoi_path,
-        output_csv=output_csv,
-        manifest_path=manifest_path,
-        keep_rule=keep_rule,
-        window_start=date.fromisoformat(window_start),
-        window_end=date.fromisoformat(window_end),
-    )
-    typer.echo(f"Wrote {len(cube_csv)} rows to {output_csv}")
-
-
-def main() -> None:
-    """CLI entry point (single command — emits the cube CSV + manifest)."""
-    typer.run(emit_csv)
-
-
-if __name__ == "__main__":
-    main()

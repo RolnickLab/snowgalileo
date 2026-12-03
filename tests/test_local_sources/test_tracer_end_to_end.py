@@ -50,7 +50,7 @@ import torch
 
 from snow_galileo.data.config import DATASET_OUTPUT_HW_HIGH_RES, NO_DATA_VALUE, NUM_TIMESTEPS
 from snow_galileo.data.earthengine import eo as _eo
-from snow_galileo.data.local_sources.base import CELL_TARGET_CRS, GridCell
+from snow_galileo.data.local_sources.base import GridCell
 from snow_galileo.data.local_sources.layout import (
     DYNAMIC_BANDS,
     STATIC_BANDS,
@@ -62,6 +62,8 @@ from snow_galileo.fsc.landsat_eval import LandsatEvalDataset
 from snow_galileo.fsc.patch_predict import EncoderWithHead
 from snow_galileo.snowgalileo import Encoder
 from snow_galileo.utils import config_dir
+
+_CRS = "EPSG:32611"
 
 # A Bow Valley UTM 11N cell (EPSG:32611) — 1 km, 100x100 px @ 10 m. The UTM
 # easting/northing here sit under the AOI's ~50.7 N / -116.5 E centre.
@@ -80,6 +82,7 @@ def cell() -> GridCell:
         min_y=_MIN_Y,
         max_x=_MIN_X + _CELL_SIZE_M,
         max_y=_MIN_Y + _CELL_SIZE_M,
+        crs=_CRS,
     )
 
 
@@ -110,7 +113,7 @@ def test_exported_cube_is_308_band_utm_grid(exported_cube: Path, cell: GridCell)
     with rasterio.open(exported_cube) as src:
         assert src.count == TOTAL_BANDS == 308
         assert src.width == 100 and src.height == 100
-        assert src.crs.to_string() == CELL_TARGET_CRS
+        assert src.crs.to_string() == cell.crs
         assert src.nodata == NO_DATA_VALUE
         # Placeholder: every band is entirely fill.
         assert np.all(src.read() == NO_DATA_VALUE)

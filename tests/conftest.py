@@ -23,6 +23,24 @@ is exported here so the pairing stays in sync from one constant.
 
 from __future__ import annotations
 
+import os
+import sys
+
+# The developer's local .env must never reach the suite. Both switches flip here, at conftest
+# import, because a fixture would run too late: snow_galileo.data.config calls load_dotenv()
+# at import time (copying .env into os.environ), and local_sources/settings.py builds
+# LocalPaths() at import time (pydantic-settings reads .env itself, ignoring the dotenv flag).
+os.environ["PYTHON_DOTENV_DISABLED"] = "1"
+
+from snow_galileo.data.local_sources.paths import LocalPaths  # noqa: E402
+
+if "snow_galileo.data.local_sources.settings" in sys.modules:
+    raise RuntimeError(
+        "local_sources.settings was imported before LocalPaths' .env was disabled; "
+        "its module-level LocalPaths() already read the developer's .env."
+    )
+LocalPaths.model_config["env_file"] = None
+
 #: xdist group every ``@pytest.mark.slow`` test is pinned to (paired at each test
 #: as ``@pytest.mark.xdist_group(SLOW_XDIST_GROUP)``). Runs them on one worker
 #: under ``--dist loadgroup`` so heavy real-archive I/O is serialized.

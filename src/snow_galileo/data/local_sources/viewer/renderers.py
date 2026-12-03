@@ -525,7 +525,7 @@ class _Sentinel3Renderer:
 
 
 # --------------------------------------------------------------------------- #
-# PLAN-V2 — cube band + daily-FSC renderers (Stage-2 outputs, EPSG:32611)
+# PLAN-V2 — cube band + daily-FSC renderers (Stage-2 outputs, grid CRS)
 # --------------------------------------------------------------------------- #
 
 # Cube + FSC nodata sentinel (the exporter / mosaic writer fill).
@@ -539,15 +539,15 @@ _FSC_VMIN, _FSC_VMAX = 0.0, 1.0
 # partial snow cover is legible, not a muddy periwinkle band. turbo(0)=(48,18,59) is dark
 # but non-black, so valid FSC=0 keeps a non-zero colour band and is not dropped by
 # result_to_geotiff's all-zero-RGB transparency heuristic (only the forced-black NaN/nodata
-# pixels are). The on-map colour scale (see data_viewer ``_FSC_COLORBAR_*``) is sampled
-# from this same colormap so legend and pixels agree.
+# pixels are). The on-map colour scale (``fsc_colorbar``, used by the app's FSC tab) is
+# sampled from this same colormap so legend and pixels agree.
 _FSC_COLORMAP = "turbo"
 
 
 def _read_output_band_4326(
     path: Path, *, band: int, long_edge: int
 ) -> tuple[npt.NDArray[np.floating], tuple[float, float, float, float], str]:
-    """Decimated read of one band of a 32611 output raster, warped to EPSG:4326.
+    """Decimated read of one band of a grid-CRS output raster, warped to EPSG:4326.
 
     Masks the ``-9999`` output nodata to NaN before the warp so it neither stretches
     nor reprojects in. Returns ``(array_4326, bounds_4326, src_crs)``.

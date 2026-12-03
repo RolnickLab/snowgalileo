@@ -42,6 +42,8 @@ from snow_galileo.data.local_sources.s1 import (
 from snow_galileo.data.local_sources.s1_snap import cache_tif_name
 from tests._archive_fixtures import ARCHIVE_ROOT
 
+_CRS = "EPSG:32611"
+
 #: SNAP cache + raw S1 archive live in the gitignored archive tier; the real-archive
 #: parity is ESA-SNAP-gated (skips without gpt) so this is download-only, never CI.
 _S1_CACHE = ARCHIVE_ROOT / "sentinel1_snap"
@@ -111,6 +113,7 @@ def synthetic_cell() -> GridCell:
         max_x=563200.0,
         max_y=5653200.0,
         px=_CELL_PX,
+        crs=_CRS,
     )
 
 
