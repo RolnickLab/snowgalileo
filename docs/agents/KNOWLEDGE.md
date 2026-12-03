@@ -417,6 +417,13 @@ These five are *preserved-as-is* contracts the direct-source pipeline must not "
   `coalesce_tile`. Harmless while overlapping zones agree; otherwise the result depends on
   how the Landsat adapter orders its reads.
 
+- **Deferred: archive-gated tests read `data/` and skip silently when it is absent.** A fresh
+  worktree skips ~25 parity/archive tests and still reports green. Symlink
+  `data/bow_valley_selection_raw`, `data/clipped_bow_valley_selection_raw` and
+  `tests/fixtures/archive` from the main checkout; the `tests/fixtures/archive/` ignore rule
+  does not match a symlink, so add `/tests/fixtures/archive` to `.git/info/exclude`. See
+  `docs/agents/planning/upcoming/potential_future_work.md` entry 8.
+
 ## Repository changes
 
 - **Package renaming:** Package root moved from `src/` to `src/snow_galileo/`

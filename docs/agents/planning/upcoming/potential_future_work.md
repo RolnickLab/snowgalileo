@@ -6,7 +6,7 @@ future session can act without re-deriving the analysis.
 
 Nothing here is scheduled. An entry earning a schedule should graduate to its own `PLAN.md`.
 
-Last updated: 2026-11-30
+Last updated: 2026-12-03
 
 ______________________________________________________________________
 
@@ -609,3 +609,50 @@ per file, pruning).
 
 Before a second person or agent starts working in the repo regularly, or the next time an
 entry is added and the file grows past about 500 lines.
+
+______________________________________________________________________
+
+## 8. Archive-gated tests bypass the fixture resolver and skip silently
+
+Status: **Diagnosed 2026-12-03. Deferred.**
+
+### Symptom
+
+`tests/_archive_fixtures.py` states "No adapter test reads `data/` directly" and resolves data
+under `tests/fixtures/{clipped,archive}/`. Four test files ignore it:
+
+| File                                                     | Path read                                            | Anchor       |
+| -------------------------------------------------------- | ---------------------------------------------------- | ------------ |
+| `tests/test_clip_dataset.py:34`                          | `data/bow_valley_selection_raw`                      | `REPO_ROOT`  |
+| `tests/test_local_sources/test_cube_cache_wiring.py:28`  | `data/clipped_bow_valley_selection_raw`              | CWD-relative |
+| `tests/test_local_sources/test_exporter_parity.py:43`    | `data/clipped_bow_valley_selection_raw`              | CWD-relative |
+| `tests/test_local_sources/test_landsat_adapter.py:42-43` | `data/clipped_bow_valley_selection_raw/landsat{8,9}` | CWD-relative |
+
+`test_s1_parity.py:67-71` also builds `tests/fixtures/archive/sentinel1_snap/...` by hand instead
+of going through the resolver.
+
+Consequences:
+
+- **Silent skip reads as green.** A worktree or CI runner without `data/` skips ~25 tests,
+  including the AC-27 exporter parity, and the run still passes. Measured on `plan-grid-crs`:
+  385 passed / 25 skipped without the data, 410 passed / 0 skipped with it.
+- **CWD-relative paths** skip when pytest runs from any directory other than the repo root.
+
+Workaround in use: symlink the two `data/*raw` directories and `tests/fixtures/archive` from
+the main checkout. The `tests/fixtures/archive/` ignore rule has a trailing slash and does not
+match a symlink, so `/tests/fixtures/archive` goes in `.git/info/exclude`.
+
+### The fix
+
+Route all four through `tests/_archive_fixtures.py` (or at least anchor on `REPO_ROOT`), and
+make the absence visible: a session-end summary of archive skips, or an opt-in marker
+(`-m archive`) that fails instead of skipping when the data is missing.
+
+### Blockers
+
+None. The clipped-archive tests need the full clip layout, which may not fit the
+`fixtures/clipped/` slim excerpts; check before moving them.
+
+### Trigger
+
+Next change to these test files, or when CI is expected to run the parity tests.
