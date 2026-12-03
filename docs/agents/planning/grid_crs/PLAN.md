@@ -220,6 +220,9 @@ Two plan phases (not the planning workflow's design/spec/tasks phases):
 - 2026-12-03: The GEE prompt counts total cubes (above 1,000; ~3 h, ~4 EECU-h) instead of
   cells and days, prints a cost estimate (15 EECU-s, 10 s per cube, measured over 200 cubes),
   and `--yes` skips it for non-interactive jobs.
+- 2026-12-03: `--max-workers` defaults to 16 (was 4): wall time scales linearly to 16 and
+  peaks at ~2,600 of the 6,000 requests/min project quota, leaving room for a second job. Cost
+  estimate updated to 17 EECU-s and 2.1 s per cube at 16 workers (455 cubes, 6 dates).
 - 2026-12-01 (stage 02 review): `normalize_grid_crs` returns `EPSG:<code>` and rejects a CRS
   without one: `to_string()` kept PROJ strings and ESRI codes, which reached the CSV, the GEE
   filenames and `ee.Projection` (EPSG or WKT only). The grid expects UTM or similar; the user

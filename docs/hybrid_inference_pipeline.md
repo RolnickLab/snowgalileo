@@ -136,7 +136,7 @@ Key options:
 | `--tifs-folder` | `aoi_cubes`                        | Download folder **name** under `data/`.                                                                              |
 | `--out-csv`     | `configs/aoi_cubes/cube_cells.csv` | Where the cube CSV is written.                                                                                       |
 | `--mode`        | `url`                              | `url` (download) / `cloud` / `drive`. `url` is the hybrid default.                                                   |
-| `--max-workers` | `4`                                | Parallel download threads (`url` only). Keep low — GEE throttles.                                                    |
+| `--max-workers` | `16`                               | Parallel download threads (`url` only). Bounded by the GEE request quota: see gotcha 5.                              |
 | `--limit`       | `None`                             | Cap CSV rows for a smoke run.                                                                                        |
 | `--check-gcp`   | `False`                            | Skip already-exported tifs (needs a configured bucket).                                                              |
 | `--dry-run`     | `False`                            | Write the CSV only; do not touch Earth Engine.                                                                       |
@@ -158,29 +158,49 @@ uv run python scripts/developer_scripts/fortress_mountain_basin/build_aoi_cubes_
 
 ### Cost: time and GEE quota
 
-A run exports `cells × dates` cubes. Measured on 2026-12-03 over 200 cubes (Valais AOI
-`data/aoi_swi_example.json`, EPSG:2056, window ends 2026-02-15 and 2026-02-16, `--max-workers 4`):
+A run exports `cells × dates` cubes. Measured on 2026-12-03 on the Valais AOI
+(`data/aoi_swi_example.json`, EPSG:2056, window ends 2026-02-15 to 2026-02-19):
 
-| Measure     | Per cube   | Per 1,000 cubes |
-| ----------- | ---------- | --------------- |
-| Wall time   | ~10 s      | ~2.8 h          |
-| GEE compute | ~15 EECU-s | ~4.2 EECU-h     |
+| `--max-workers` | Wall time per cube (50 / 150 cubes) | Per 1,000 cubes | Peak requests/min |
+| --------------- | ----------------------------------- | --------------- | ----------------- |
+| 4               | 10.7 s / 8.9 s                      | ~2.5 h          | not measured      |
+| 8               | 6.1 s / –                           | ~1.7 h          | ~1,000            |
+| 16 (default)    | 3.1 s / 2.1 s                       | ~35 min         | ~2,600            |
 
-Cost grows linearly with cube count (50- and 150-cube runs: 14 and 15 EECU-s per cube).
+Wall time scales linearly with workers up to 16. Small runs are slower per cube because the
+last workers sit idle. GEE compute is ~17 EECU-s per cube (~4.7 EECU-h per 1,000 cubes): 7,500
+EECU-s over 455 cubes on 6 dates. Single runs ranged from 12 to 20 EECU-s per cube, varying with
+the date, not with the worker count.
 
 GEE noncommercial quotas apply per project and reset on the 1st of each month:
 
 | Tier        | Monthly quota | Cubes per month |
 | ----------- | ------------- | --------------- |
-| Community   | 150 EECU-h    | ~36,000         |
-| Contributor | 1,000 EECU-h  | ~240,000        |
+| Community   | 150 EECU-h    | ~32,000         |
+| Contributor | 1,000 EECU-h  | ~210,000        |
 
-Example: the Valais AOI tiles to 1,254 cells, so one date is ~3.5 h and ~5.2 EECU-h
-(3.5% of a Community quota, 0.5% of a Contributor quota). On large runs wall time, not
-quota, is the limit.
+Estimates for the Valais AOI (1,254 cells):
 
-Every run prints this estimate for its cube count. Above 1,000 cubes the export asks for
+| Run                              | Cubes  | Wall time (16 workers) | EECU-h | Community | Contributor |
+| -------------------------------- | ------ | ---------------------- | ------ | --------- | ----------- |
+| 1 date                           | 1,254  | ~45 min                | ~5.9   | 3.9%      | 0.6%        |
+| 4 weeks, every day (28 dates)    | 35,112 | ~20 h                  | ~166   | ~110%     | ~17%        |
+| 4 weeks, every 8th day (4 dates) | 5,016  | ~3 h                   | ~24    | ~16%      | ~2.4%       |
+
+On a Community quota the EECU budget is the limit (4 weeks of daily dates does not fit in one
+month); on a Contributor quota it is wall time.
+Consecutive dates have overlapping 8-day
+windows, so a daily run uses each scene up to 8 times; one date every 8 days covers the same
+period with non-overlapping windows, if one FSC map per window is enough.
+
+Every run prints the estimate for its own cube count and `--max-workers`. Above 1,000 cubes the export asks for
 confirmation first; pass `--yes` to skip it in a non-interactive job.
+
+**Interrupted or partial runs.** Rerun the same command: cubes already in `--tifs-folder` are
+skipped by file name (a rerun of 5 downloaded cubes took 4 s and started no export). A failed
+download (e.g. HTTP 429) is logged and skipped, not retried, so rerun until the export reports
+`0/N started`. Downloads are written in place: a crash mid-file leaves a truncated cube that
+a rerun also skips. After a crash, delete the cubes that fail to open before rerunning.
 
 Cost per cube grows with the number of scenes in each 8-day window, so expect variation
 between seasons and regions. The GEE console's usage figures lag by several minutes or
@@ -266,8 +286,13 @@ rows), but only 2025-04-01 to 04-03 were downloaded (75 cubes) and no FSC was pr
    deleted on exit) to a loader-parsable name whose lat/lon come **from the CSV**. No cube
    on disk is renamed or moved.
 
-5. **GEE throttles `url` downloads.** `getDownloadURL` returns 429s under a large thread
-   pool. `--max-workers 4` is the sweet spot; raising it costs, not saves, wall-clock.
+5. **Workers are bounded by the GEE request quota.** Each cube makes many Earth Engine API
+   requests: 16 workers peaked at ~2,600 requests/min against the default project quota of
+   6,000/min. Wall time scales linearly with `--max-workers` up to 16, the default. Above
+   that it is unmeasured, and near the quota GEE answers 429, which the exporter logs and
+   skips (see "Interrupted or partial runs"). Check the project's quota (Cloud console, IAM &
+   Admin, Quotas & System Limits, Earth Engine API) before raising it, and lower it when
+   other jobs share the project.
 
 6. **The seam guard is a bare `assert`.** `DailyMosaicWriter` asserts tiles are
    non-overlapping (`mosaic.py`). Do not run step 2 under `python -O` — `-O` strips asserts.

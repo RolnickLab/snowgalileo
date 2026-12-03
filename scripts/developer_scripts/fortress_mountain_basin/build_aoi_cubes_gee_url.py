@@ -72,17 +72,21 @@ app = typer.Typer(add_completion=False, help="Build AOI FSC cubes via the GEE UR
 #: The GeoJSON default CRS (RFC 7946): WGS84 lon/lat.
 _DEFAULT_GEOJSON_CRS: str = "EPSG:4326"
 
-#: Measured cost per cube: 200 cubes on 2026-12-03 at --max-workers 4 (see
-#: docs/hybrid_inference_pipeline.md, "Cost: time and GEE quota").
-EECU_SECONDS_PER_CUBE: float = 15.0
-WALL_SECONDS_PER_CUBE: float = 10.0
+#: Measured cost per cube on 2026-12-03 (see docs/hybrid_inference_pipeline.md, "Cost: time
+#: and GEE quota"): EECU over 455 cubes on 6 dates, wall time over 150 cubes at 16 workers. Wall time
+#: scaled linearly with workers from 4 to 16; above 16 it is unmeasured and nears the
+#: 6,000 requests/min project quota (16 workers peaked at ~2,600).
+EECU_SECONDS_PER_CUBE: float = 17.0
+WALL_SECONDS_PER_CUBE: float = 2.1
+WALL_MEASURED_WORKERS: int = 16
+DEFAULT_MAX_WORKERS: int = 16
 
 #: GEE noncommercial monthly quotas, per project.
 COMMUNITY_QUOTA_EECU_HOURS: float = 150.0
 CONTRIBUTOR_QUOTA_EECU_HOURS: float = 1000.0
 
-#: Cube count above which the export asks for confirmation: about 3 h of downloading and
-#: 4 EECU-h (3% of a Community quota).
+#: Cube count above which the export asks for confirmation: about 4.7 EECU-h (3% of a
+#: Community quota), ~35 min at 16 workers.
 GEE_CUBE_WARNING_THRESHOLD: int = 1000
 
 _SECONDS_PER_HOUR: int = 3600
@@ -162,10 +166,11 @@ def main(
     max_workers: Annotated[
         int,
         typer.Option(
-            help="Parallel download threads (url mode only). Keep low — GEE throttles "
-            "getDownloadURL, so a big pool yields 429s, not speed. 1 = serial."
+            min=1,
+            help="Parallel download threads (url mode only). 16 uses ~43% of the default "
+            "6,000 requests/min GEE project quota; more risks 429s. 1 = serial.",
         ),
-    ] = 4,
+    ] = DEFAULT_MAX_WORKERS,
     limit: Annotated[
         Optional[int],
         typer.Option(help="Cap the number of CSV rows (smoke run); None = all (cell, day) pairs."),
@@ -228,14 +233,16 @@ def main(
     )
 
     cube_count = len(frame)
-    wall_hours = cube_count * WALL_SECONDS_PER_CUBE / _SECONDS_PER_HOUR
+    # ponytail: linear in workers, measured 4 to 16; optimistic above 16.
+    wall_seconds_per_cube = WALL_SECONDS_PER_CUBE * WALL_MEASURED_WORKERS / max_workers
+    wall_hours = cube_count * wall_seconds_per_cube / _SECONDS_PER_HOUR
     eecu_hours = cube_count * EECU_SECONDS_PER_CUBE / _SECONDS_PER_HOUR
     community_percent = 100 * eecu_hours / COMMUNITY_QUOTA_EECU_HOURS
     contributor_percent = 100 * eecu_hours / CONTRIBUTOR_QUOTA_EECU_HOURS
     typer.echo(
-        f"Estimate for {cube_count} cubes: ~{wall_hours:.1f} h of downloading (measured at "
-        f"--max-workers 4), ~{eecu_hours:.1f} EECU-h ({community_percent:.1f}% of a Community "
-        f"quota, {contributor_percent:.1f}% of a Contributor quota)."
+        f"Estimate for {cube_count} cubes: ~{wall_hours:.1f} h of downloading at "
+        f"--max-workers {max_workers}, ~{eecu_hours:.1f} EECU-h ({community_percent:.1f}% of a "
+        f"Community quota, {contributor_percent:.1f}% of a Contributor quota)."
     )
 
     if dry_run:
