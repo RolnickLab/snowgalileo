@@ -112,7 +112,8 @@
 Ordered to match DESIGN §4.
 
 01. **Tracer (Red first):** `test_export_days_then_infer_from_disk` in
-    `tests/test_local_sources/test_parallel_export.py` (AC-1).
+    `tests/test_local_sources/test_inference_driver.py` (reuses its encoder and cell helpers)
+    (AC-1).
 02. **`export_days`:** `test_export_days_prunes_ascending_before_each_day` (AC-2),
     `test_export_days_without_cache_dir_builds_no_cache` (AC-3),
     `test_export_days_forwards_cache_root_and_cap` (AC-4); delete the driver's prune and
