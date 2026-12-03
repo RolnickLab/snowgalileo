@@ -411,6 +411,12 @@ These five are *preserved-as-is* contracts the direct-source pipeline must not "
   that restates the processing root. Goal: state each run fact once and have every script
   read it.
 
+- **Deferred: `_scene_ops.mosaic_to_cell` cross-zone precedence follows input order.**
+  When two UTM zones both have a valid pixel, the zone whose read comes first in
+  `tile_reads` wins (dict insertion order), not the latest-processing-time rule of
+  `coalesce_tile`. Harmless while overlapping zones agree; otherwise the result depends on
+  how the Landsat adapter orders its reads.
+
 ## Repository changes
 
 - **Package renaming:** Package root moved from `src/` to `src/snow_galileo/`
