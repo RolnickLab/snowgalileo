@@ -136,11 +136,11 @@ parent-only, and stage 02 must be able to swap config loading without touching t
     `cube_source` with the union type; update driver tests and `test_directory_contract.py`.
 04. **Move `_resolve_days`** to `windows.parse_days` (`ValueError`); 04 wraps it in
     `typer.BadParameter`.
-05. **Rewire `03`**: `--dates`/`--dates-file` replace `--window-end`; call `export_days`;
+05. **Move `export_workers`** from `InferenceSettings` to `CubeSettings`; update settings tests.
+06. **Rewire `03`**: `--dates`/`--dates-file` replace `--window-end`; call `export_days`;
     `export_workers` from `CubeSettings`, `--workers` overrides.
-06. **Rewire `04`**: always `PrebuiltCubeSource`; remove `--cubes-only`, `--cache-policy`,
+07. **Rewire `04`**: always `PrebuiltCubeSource`; remove `--cubes-only`, `--cache-policy`,
     exporter construction; update module docstring.
-07. **Move `export_workers`** from `InferenceSettings` to `CubeSettings`; update settings tests.
 08. **Make cube writes atomic** in `LocalSourceExporter.export`.
 09. **Fix prune**: rescan in `CubeCache.prune_before_day` before the cap check.
 10. **Update docs**: `docs/local_data_processing.md` (`--window-end`, `export_workers`,
