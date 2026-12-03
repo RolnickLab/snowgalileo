@@ -19,9 +19,12 @@ before inferring.
 - [ ] One YAML per run (`configs/bow_valley/runs/<run>.yaml`) holds every run fact once;
   `00`..`04` take `--run <file>` and read only their sections.
 - [ ] No output path is restated: cube and FSC dirs derive from `processing_root`.
+- [ ] Precedence is field defaults < env (`CUBE_`/`INFER_`/`LOCAL_`, `.env`) < run file < CLI
+  flags. Every script runs with no run file (defaults + env); a run file holds only what
+  differs; a CLI flag overrides one value without a new file.
 - [ ] Re-running the `test_run` (2025-04-06..08) through `03` then `04` reproduces the
   existing cubes and daily FSC byte-for-byte (regression baseline).
-- [ ] `run_map.md`, `docs/local_data_processing.md`, `data/BOW_VALLEY_DATA_LAYOUT.md` and
+- [ ] `docs/local_data_processing.md`, `data/BOW_VALLEY_DATA_LAYOUT.md` and
   `KNOWLEDGE.md` describe the new flow; the script-streamlining TODO is closed.
 - [ ] Full test suite passes.
 
@@ -35,8 +38,9 @@ before inferring.
 - Other consumers keep working: `fortress_mountain_basin/infer_aoi_cubes.py`
   (`InferenceSettings` + `configs/bow_valley/inference.yaml`), `inference/model.build_model`,
   `exporter.py`'s `CubeSettings()` fallback, viewer and spikes (`LocalPaths`).
-- The cube-cells CSV keeps its 8-column GEE schema, including `date`: it is also the
-  `export_from_csv_utm` input, so `00` still needs the window.
+- `00` and its CSV stay as is, `date` column and window flags included (see Decisions).
+- Existing `configs/bow_valley/*.yaml` and `run_map.md` are left untouched: they record past
+  runs and `fortress_mountain_basin/infer_aoi_cubes.py` still reads `inference.yaml`.
 - pydantic-settings, Typer, structlog; no new dependencies.
 
 ## 4. Non-goals
@@ -49,10 +53,10 @@ before inferring.
 
 ## 5. Stages
 
-| #   | Slug              | Goal                                                                     | Done when                                                                                        | Depends on | Status |
-| --- | ----------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ | ---------- | ------ |
-| 01  | split-build-infer | `03` sweeps the window; `04` is cubes-only; driver drops its export path | `test_run` cubes + FSC byte-identical via `03` then `04`; suite green                            | -          | active |
-| 02  | run-config        | One run YAML with sections read by `00`..`04`                            | Existing runs migrated to `runs/*.yaml`; `run_map.md` updated; scripts take `--run`; suite green | 01         | later  |
+| #   | Slug              | Goal                                                                     | Done when                                                                                                            | Depends on | Status |
+| --- | ----------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| 01  | split-build-infer | `03` sweeps the window; `04` is cubes-only; driver drops its export path | `test_run` cubes + FSC byte-identical via `03` then `04`; suite green                                                | -          | active |
+| 02  | run-config        | One run YAML with sections read by `00`..`04`                            | Scripts take `--run`; precedence per §2 is tested; one new `runs/test_run.yaml` reproduces the baseline; suite green | 01         | later  |
 
 ### Stage 01 detail
 
@@ -81,7 +85,8 @@ before inferring.
 - **Frozen:** cube filenames, `cubes_dir`/`daily_fsc_dir` derivation from `processing_root`,
   cache policy semantics.
 - **Open:** how the sections are modelled (nest existing settings classes vs. new section
-  models), whether `--cube-dir` survives, fate of `CUBE_`/`INFER_` env overrides.
+  models), whether `--cube-dir` survives, which fields get CLI flags (only per-run facts,
+  not every field), how CLI values reach pydantic (passed as init kwargs, the top source).
 
 ## 7. Parking Lot
 
@@ -96,8 +101,19 @@ before inferring.
   `export_cells_parallel`, with no export/GPU overlap, so it bought only a single command.
 - 2026-12-03: One run file with sections, not base + per-stage files: per-stage files keep
   the copy-a-set-of-files problem that caused the drift.
-- 2026-12-03: `00` keeps its window inputs: the CSV `date` column feeds the GEE exporter.
-- (to confirm) Drop `CUBE_`/`INFER_` env-var overrides for the run scripts, run file becomes
-  the only source; keep `LOCAL_*` for viewer/spikes. Decide at stage 02 design.
+- 2026-12-03: `00` left as is. The `date` column was designed (archived `010-plan.md` §3) so
+  the cells CSV doubles as a classic `scripts/export_for_inference.py` /
+  `export_from_csv_utm` input. Used once: TASK-001 exported 5-10 sampled rows as the GEE
+  parity patches (`tests/fixtures/gee_reference_patches/PR_<date>_<utm_x>_<utm_y>.tif`; UTM
+  in the filename was tolerated, parity matches by row). The local pipeline never read it:
+  `grid.load_cells` ignores it and the window comes from `CubeSettings`. Inference-grade GEE
+  cubes need degree filenames, so the hybrid pipeline uses `build_cube_dataframe_for_gee_utm`.
+  The committed `cube_cells.csv` carries 53 days vs `cube.yaml`'s 21, harmlessly.
+- 2026-12-03: Precedence becomes defaults < env < file < CLI (user decision). This inverts
+  today's env-over-file order (`settings_customise_sources`). Breaks: `test_env_override` in
+  `tests/test_local_sources/test_cube_settings.py` (asserts env beats YAML), and
+  `docs/hybrid_inference_pipeline.md:60`, which tells users to override the YAML checkpoint
+  with `INFER_CHECKPOINT`; that would be silently ignored. Stage 02 updates both (doc points
+  to a CLI flag or a run file instead).
 - (to confirm) `01`/`02` (clip + audit) read `paths` from a run file even though the clipped
   archive is shared across runs.
