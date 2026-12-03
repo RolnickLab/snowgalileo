@@ -112,6 +112,18 @@ uv run python scripts/developer_scripts/fortress_mountain_basin/build_aoi_cubes_
 
 For a contiguous range, replace `--days …` with `--start-date 2025-04-01 --end-date 2025-04-30`.
 
+`--aoi` also takes a STAC Item. `data/aoi_swi_example.json` is one (Valais, Switzerland, 1,254
+cells): its geometry is lon/lat, and its `proj:code` (EPSG:2056) is the grid of its assets, so
+pass the grid CRS yourself:
+
+```
+uv run python scripts/developer_scripts/fortress_mountain_basin/build_aoi_cubes_gee_url.py \
+  --aoi data/aoi_swi_example.json \
+  --cell-crs EPSG:2056 \
+  --start-date 2026-02-15 --end-date 2026-02-15 \
+  --tifs-folder swi_cubes --out-csv configs/aoi_cubes/swi_cells.csv --dry-run
+```
+
 Key options:
 
 | Option          | Default                            | Notes                                                                                                                |
@@ -146,8 +158,8 @@ uv run python scripts/developer_scripts/fortress_mountain_basin/build_aoi_cubes_
 
 ### Cost: time and GEE quota
 
-A run exports `cells × dates` cubes. Measured on 2026-12-03 over 200 cubes (Valais AOI,
-EPSG:2056, window ends 2026-02-15 and 2026-02-16, `--max-workers 4`):
+A run exports `cells × dates` cubes. Measured on 2026-12-03 over 200 cubes (Valais AOI
+`data/aoi_swi_example.json`, EPSG:2056, window ends 2026-02-15 and 2026-02-16, `--max-workers 4`):
 
 | Measure     | Per cube   | Per 1,000 cubes |
 | ----------- | ---------- | --------------- |

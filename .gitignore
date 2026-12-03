@@ -7,7 +7,7 @@ data/*
 !data/tifs_broken/
 !data/bow_valley_inference_aoi.geojson
 !data/fortress_mountain_basin_aoi.geojson
-!data/aoi_swi.json
+!data/aoi_swi_example.json
 !data/BOW_VALLEY_DATA_LAYOUT.md
 .ipynb_checkpoints
 baseline_weights
