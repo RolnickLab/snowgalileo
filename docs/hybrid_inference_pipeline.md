@@ -199,8 +199,9 @@ confirmation first; pass `--yes` to skip it in a non-interactive job.
 **Interrupted or partial runs.** Rerun the same command: cubes already in `--tifs-folder` are
 skipped by file name (a rerun of 5 downloaded cubes took 4 s and started no export). A failed
 download (e.g. HTTP 429) is logged and skipped, not retried, so rerun until the export reports
-`0/N started`. Downloads are written in place: a crash mid-file leaves a truncated cube that
-a rerun also skips. After a crash, delete the cubes that fail to open before rerunning.
+`0/N started`. Each cube is downloaded to a temp file (`.download-*.part`) and renamed when
+complete, so an interrupted run never leaves a truncated cube; a hard kill can leave a stray
+`.part` file, which is safe to delete.
 
 Cost per cube grows with the number of scenes in each 8-day window, so expect variation
 between seasons and regions. The GEE console's usage figures lag by several minutes or
