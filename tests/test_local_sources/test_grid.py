@@ -285,6 +285,21 @@ def test_mismatched_csv_and_aoi_rejected(tmp_path):
         build_grid(mode="A", crs=MODE_A_CRS, cube_cells_csv=LEGACY_CSV, aoi_path=elsewhere)
 
 
+def test_bare_feature_aoi_loads_like_collection(tmp_path, aoi):
+    """A STAC Item (bare Feature) loads in lon/lat; its ``proj:code`` does not reproject it."""
+    stac_item = {
+        "type": "Feature",
+        "properties": {"proj:code": "EPSG:2056"},
+        "geometry": aoi.__geo_interface__,
+    }
+    item_path = tmp_path / "stac_item.json"
+    item_path.write_text(json.dumps(stac_item))
+
+    loaded = load_aoi_polygon(item_path)
+
+    assert loaded.equals(aoi)
+
+
 # --------------------------------------------------------------------------- #
 # Mode B internal inset (negative AOI buffer)                                  #
 # --------------------------------------------------------------------------- #

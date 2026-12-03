@@ -166,6 +166,10 @@ def normalize_grid_crs(crs: str) -> str:
 def load_aoi_polygon(aoi_path: Path) -> Polygon:
     """Load the AOI boundary polygon from a GeoJSON file.
 
+    Accepts a FeatureCollection with one feature or a bare Feature, such as a STAC Item.
+    A STAC Item's ``proj:code`` names its assets' grid, not the CRS of its geometry, and is
+    ignored here.
+
     Args:
         aoi_path: Path to ``bow_valley_inference_aoi.geojson`` (a single ``Polygon`` feature in
             CRS84 / ``EPSG:4326`` lon/lat order).
@@ -178,6 +182,8 @@ def load_aoi_polygon(aoi_path: Path) -> Polygon:
     """
     raw = json.loads(aoi_path.read_text())
     features = raw.get("features", [])
+    if raw.get("type") == "Feature":
+        features = [raw]
     if len(features) != 1:
         raise ValueError(
             f"AOI {aoi_path} must contain exactly one feature, found {len(features)}."
